@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- liste des sites dont la page a le droit de charger des scripts et images, et à qui elle peut envoyer des données -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co https://nacao-musique.goatcounter.com; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Admin – Nação Capoeira</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -320,6 +320,74 @@
   .pv-slide.entiere .slide-bg { filter: blur(12px); transform: scale(1.15); }
   .pv-slide.entiere .slide-fg { object-fit: contain; }
 
+  /* STATISTIQUES : une seule série par graphique, en bleu (#2f45c8, version un peu plus claire du bleu du groupe) */
+  .stats-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .stats-filter {
+    background: #fff;
+    border: 1.5px solid #d6dbe8;
+    color: #0a1a3d;
+    padding: 0.4rem 1rem;
+    border-radius: 30px;
+    font-family: 'Barlow', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .stats-filter.active, .stats-filter:hover { background: #0a1a3d; border-color: #0a1a3d; color: #f0c040; }
+  .stats-body { transition: opacity 0.2s; }
+  .stats-body.loading { opacity: 0.45; }
+  .stats-tiles { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  .stat-tile { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1.1rem 1.25rem; }
+  .stat-tile .stat-label { font-size: 0.85rem; color: #555; }
+  .stat-tile .stat-value { font-size: 2rem; font-weight: 600; color: #1a1a1a; line-height: 1.15; margin-top: 0.2rem; }
+  .stat-tile.hero { background: #0a1a3d; border-color: #0a1a3d; }
+  .stat-tile.hero .stat-label, .stat-tile.hero .stat-hint { color: rgba(255,255,255,0.75); }
+  .stat-tile.hero .stat-value { font-size: 3.25rem; color: #fff; }
+  .stat-hint { font-size: 0.78rem; color: #777; margin-top: 0.2rem; }
+  .stats-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+  .stats-card h3 { font-size: 1rem; font-weight: 600; color: #0a1a3d; }
+  .stats-card .stats-sub { font-size: 0.8rem; color: #777; margin: 0.15rem 0 1rem; }
+  .stats-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .stats-grid2 .stats-card { margin-bottom: 0; }
+  .stats-empty { font-size: 0.85rem; color: #999; padding: 0.5rem 0; }
+
+  /* colonnes (visites dans le temps) */
+  .col-chart { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; }
+  .col-ticks { position: relative; height: 180px; font-size: 0.72rem; color: #777; font-variant-numeric: tabular-nums; text-align: right; min-width: 1.5rem; }
+  .col-ticks span { position: absolute; right: 0; transform: translateY(50%); }
+  .col-plot { position: relative; height: 180px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid #d9d9d9; }
+  .col-grid { position: absolute; left: 0; right: 0; height: 1px; background: #eee; pointer-events: none; }
+  .col { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; outline: none; }
+  .col-bar { width: 100%; max-width: 24px; background: #2f45c8; border-radius: 4px 4px 0 0; }
+  .col:hover .col-bar, .col:focus-visible .col-bar { background: #0a1a3d; }
+  .col:focus-visible { box-shadow: inset 0 0 0 2px #f0c040; border-radius: 4px; }
+  .col-peak { position: absolute; left: 50%; transform: translate(-50%, -100%); font-size: 0.75rem; font-weight: 600; color: #1a1a1a; padding-bottom: 2px; white-space: nowrap; }
+  .col-x { grid-column: 2; display: flex; justify-content: space-between; font-size: 0.72rem; color: #777; margin-top: 0.35rem; }
+  .chart-tip {
+    position: absolute; z-index: 5; pointer-events: none; display: none;
+    background: #0a1a3d; color: #fff; font-size: 0.78rem; padding: 0.35rem 0.6rem; border-radius: 6px;
+    white-space: nowrap; transform: translate(-50%, calc(-100% - 8px));
+  }
+  .stats-table summary { cursor: pointer; font-size: 0.82rem; color: #0a1a3d; font-weight: 600; margin-top: 1rem; }
+  .stats-table table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.85rem; }
+  .stats-table td, .stats-table th { padding: 0.3rem 0.5rem; border-bottom: 1px solid #eee; text-align: left; }
+  .stats-table td:last-child, .stats-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* barres classées (sections, chants, cours, appareils, provenance) */
+  .rank-list { display: flex; flex-direction: column; gap: 0.55rem; }
+  .rank-row { display: grid; grid-template-columns: minmax(0, 11rem) 1fr; gap: 0.75rem; align-items: center; }
+  .rank-name { font-size: 0.88rem; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* la marge à droite réserve la place du nombre : la longueur des barres reste proportionnelle */
+  .rank-track { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding-right: 3.5rem; }
+  .rank-bar { height: 12px; background: #2f45c8; border-radius: 0 4px 4px 0; min-width: 2px; flex-shrink: 0; }
+  .rank-value { font-size: 0.85rem; font-weight: 600; color: #1a1a1a; font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: -3.5rem; }
+
+  @media (max-width: 900px) {
+    .stats-tiles { grid-template-columns: 1fr 1fr; }
+    .stats-grid2 { grid-template-columns: 1fr; gap: 0; }
+    .stats-grid2 .stats-card { margin-bottom: 1.5rem; }
+  }
+
   @media (max-width: 600px) {
     nav { padding: 0 1rem; }
     .nav-user { display: none; }
@@ -329,6 +397,8 @@
     .form-row { grid-template-columns: 1fr; }
     .song-row { flex-wrap: wrap; }
     .photo-item { grid-template-columns: 1fr; }
+    .stat-tile.hero .stat-value { font-size: 2.6rem; }
+    .rank-row { grid-template-columns: minmax(0, 8rem) 1fr; }
   }
 </style>
 </head>
@@ -360,6 +430,7 @@
     <button class="admin-tab active" data-tab="accueil" onclick="showTab('accueil')">Accueil</button>
     <button class="admin-tab" data-tab="chants" onclick="showTab('chants')">Chants</button>
     <button class="admin-tab" data-tab="videos" onclick="showTab('videos')">Vidéos</button>
+    <button class="admin-tab" data-tab="stats" onclick="showTab('stats')">Statistiques</button>
   </div>
 
   <div class="admin-content">
@@ -438,6 +509,47 @@
         <div class="form-error" id="i-form-error"></div>
       </div>
 
+    </div>
+
+    <!-- ===== ONGLET STATISTIQUES ===== -->
+    <div class="tab-panel" id="tab-stats">
+      <div class="section-title">Statistiques</div>
+
+      <!-- première fois : enregistrer la clé API GoatCounter -->
+      <div class="form-card" id="stats-setup" style="display:none;">
+        <h2>Brancher les statistiques</h2>
+        <p class="form-hint">Une seule fois : crée une clé de lecture sur GoatCounter et colle-la ici. Elle est rangée dans Supabase, lisible uniquement par les admins connectés.</p>
+        <ol class="form-hint" style="padding-left:1.2rem;margin-top:-0.5rem;">
+          <li>Va sur <a href="https://nacao-musique.goatcounter.com" target="_blank" rel="noopener">nacao-musique.goatcounter.com</a> et connecte-toi.</li>
+          <li>En haut à droite, clique sur ton nom, puis sur <strong>API</strong>.</li>
+          <li>Crée une nouvelle clé en ne cochant que le droit de <strong>lire les statistiques</strong>.</li>
+          <li>Copie la clé et colle-la ci-dessous.</li>
+        </ol>
+        <div class="form-row">
+          <div class="form-group full">
+            <label>Clé API GoatCounter</label>
+            <input type="password" id="s-key" autocomplete="off" placeholder="Colle la clé ici">
+          </div>
+        </div>
+        <button class="btn-submit" id="s-key-btn" onclick="saveStatsKey()">Enregistrer la clé</button>
+        <div class="form-error" id="s-key-error"></div>
+      </div>
+
+      <div id="stats-content" style="display:none;">
+        <div class="stats-filters" role="group" aria-label="Période">
+          <button class="stats-filter" data-days="7" onclick="setStatsPeriod(7)">7 derniers jours</button>
+          <button class="stats-filter active" data-days="30" onclick="setStatsPeriod(30)">30 derniers jours</button>
+          <button class="stats-filter" data-days="90" onclick="setStatsPeriod(90)">3 derniers mois</button>
+          <button class="stats-filter" data-days="365" onclick="setStatsPeriod(365)">12 derniers mois</button>
+        </div>
+        <div class="form-error" id="stats-error"></div>
+        <div class="stats-body" id="stats-body"><div class="empty">Chargement...</div></div>
+        <p class="form-hint" style="margin-top:1rem;">
+          Chiffres fournis par GoatCounter, sans cookie. Une même personne qui revient un autre jour compte comme une nouvelle visite.
+          Tableau de bord complet : <a href="https://nacao-musique.goatcounter.com" target="_blank" rel="noopener">nacao-musique.goatcounter.com</a> ·
+          <a href="#" onclick="showStatsSetup();return false;">changer la clé</a>
+        </p>
+      </div>
     </div>
 
     <!-- ===== ONGLET VIDÉOS ===== -->
@@ -708,6 +820,7 @@
   function showTab(name) {
     document.querySelectorAll('.admin-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name === 'stats' && !statsOpened) openStats();
   }
 
   // ---- PHOTOS ----
@@ -977,6 +1090,252 @@
     btn.disabled = false;
     if (error) { showMsg(errorEl, 'Erreur : ' + error.message); return; }
     showMsg(successEl);
+  }
+
+  // ---- STATISTIQUES (API GoatCounter) ----
+  // La clé de lecture est rangée dans la table admin_secrets (lisible uniquement par les admins).
+  const GC_API = 'https://nacao-musique.goatcounter.com/api/v0';
+  const STATS_PAGES = { '/': 'Accueil', '/apprendre': 'Apprendre', '/chants': 'Chants' };
+  let gcKey = null;
+  let statsOpened = false;
+  let statsDays = 30;
+
+  async function openStats() {
+    statsOpened = true;
+    if (gcKey === null) {
+      const { data } = await db.from('admin_secrets').select('value').eq('key', 'goatcounter_api_key').maybeSingle();
+      gcKey = (data && data.value) || '';
+    }
+    if (!gcKey) { showStatsSetup(); return; }
+    document.getElementById('stats-setup').style.display = 'none';
+    document.getElementById('stats-content').style.display = 'block';
+    loadStats();
+  }
+
+  function showStatsSetup() {
+    document.getElementById('stats-content').style.display = 'none';
+    document.getElementById('stats-setup').style.display = 'block';
+    document.getElementById('s-key').value = '';
+  }
+
+  async function gcFetch(path, params, key = gcKey) {
+    const res = await fetch(`${GC_API}${path}?${new URLSearchParams(params)}`, {
+      headers: { Authorization: 'Bearer ' + key }
+    });
+    if (!res.ok) {
+      const err = new Error('GoatCounter ' + res.status);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  function statsErrorText(e) {
+    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : clique sur « changer la clé ».';
+    if (e.status === 403) return "La clé n'a pas le droit de lire les statistiques : crée-en une avec ce droit.";
+    if (e.status === 429) return 'Trop de demandes d\'un coup : réessaie dans quelques secondes.';
+    return 'Impossible de joindre GoatCounter pour le moment.';
+  }
+
+  async function saveStatsKey() {
+    const key = document.getElementById('s-key').value.trim();
+    const errorEl = document.getElementById('s-key-error');
+    const btn = document.getElementById('s-key-btn');
+    errorEl.style.display = 'none';
+    if (!key) { showMsg(errorEl, 'Colle la clé avant d\'enregistrer.'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Vérification...';
+    try {
+      await gcFetch('/stats/total', {}, key);  // la clé marche-t-elle ?
+      const { error } = await db.from('admin_secrets').upsert({ key: 'goatcounter_api_key', value: key });
+      if (error) throw Object.assign(new Error(error.message), { supabase: true });
+      gcKey = key;
+      openStats();
+    } catch (e) {
+      showMsg(errorEl, e.supabase
+        ? "Clé valide, mais pas enregistrée : lance d'abord le script supabase/admin-secrets.sql dans Supabase. (" + e.message + ')'
+        : statsErrorText(e));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Enregistrer la clé';
+  }
+
+  function setStatsPeriod(days) {
+    statsDays = days;
+    document.querySelectorAll('.stats-filter').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === days));
+    loadStats();
+  }
+
+  // Jours en UTC, comme GoatCounter
+  function utcDay(d) { return d.toISOString().slice(0, 10); }
+
+  async function loadStats() {
+    const body = document.getElementById('stats-body');
+    const errorEl = document.getElementById('stats-error');
+    errorEl.style.display = 'none';
+    body.classList.add('loading');  // on garde l'ancien affichage, estompé, pendant le chargement
+
+    const now = new Date();
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (statsDays - 1)));
+    const period = { start: first.toISOString().slice(0, 19) + 'Z', end: now.toISOString().slice(0, 19) + 'Z' };
+    try {
+      const [hits, sizes, refs] = await Promise.all([
+        gcFetch('/stats/hits', { ...period, limit: 100 }),
+        gcFetch('/stats/sizes', { ...period, limit: 10 }),
+        gcFetch('/stats/toprefs', { ...period, limit: 8 }),
+      ]);
+      body.innerHTML = renderStats(hits.hits || [], (sizes.stats || []), (refs.stats || []), first, now);
+    } catch (e) {
+      showMsg(errorEl, statsErrorText(e));
+    }
+    body.classList.remove('loading');
+  }
+
+  function renderStats(hits, sizes, refs, first, now) {
+    const pages = hits.filter(h => !h.event);
+    const events = hits.filter(h => h.event);
+    const sum = list => list.reduce((t, h) => t + (h.count || 0), 0);
+    // événements nommés "type/nom" par le site : paroles/…, pdf/…, cours/…, fiche/…
+    const ofType = type => events
+      .filter(h => (h.path || '').startsWith(type + '/'))
+      .map(h => ({ name: h.title || h.path.slice(type.length + 1), count: h.count || 0 }))
+      .sort((a, b) => b.count - a.count);
+    const paroles = ofType('paroles'), cours = ofType('cours'), pdf = ofType('pdf'), fiche = ofType('fiche');
+    const total = sum(pages);
+
+    // visites par jour, puis regroupées par semaine ou par mois sur les longues périodes
+    const perDay = {};
+    pages.forEach(h => (h.stats || []).forEach(st => { perDay[st.day] = (perDay[st.day] || 0) + (st.daily || 0); }));
+    const unit = statsDays <= 31 ? 'jour' : statsDays <= 120 ? 'semaine' : 'mois';
+    const buckets = [];
+    for (let d = new Date(first); d <= now; d.setUTCDate(d.getUTCDate() + 1)) {
+      let key = utcDay(d), start = new Date(d);
+      if (unit === 'semaine') { start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7)); key = utcDay(start); }
+      if (unit === 'mois') { start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); key = utcDay(start); }
+      let b = buckets[buckets.length - 1];
+      if (!b || b.key !== key) buckets.push(b = { key, start, value: 0 });
+      b.value += perDay[utcDay(d)] || 0;
+    }
+    const fmt = (d, o) => d.toLocaleDateString('fr-FR', { timeZone: 'UTC', ...o });
+    buckets.forEach(b => {
+      b.short = unit === 'mois' ? fmt(b.start, { month: 'short', year: '2-digit' }) : fmt(b.start, { day: 'numeric', month: 'short' });
+      b.full = unit === 'jour' ? fmt(b.start, { weekday: 'long', day: 'numeric', month: 'long' })
+        : unit === 'semaine' ? 'semaine du ' + fmt(b.start, { day: 'numeric', month: 'long' })
+        : fmt(b.start, { month: 'long', year: 'numeric' });
+    });
+
+    const tile = (label, value, hint, hero) => `
+      <div class="stat-tile${hero ? ' hero' : ''}">
+        <div class="stat-label">${label}</div>
+        <div class="stat-value">${value.toLocaleString('fr-FR')}</div>
+        ${hint ? `<div class="stat-hint">${hint}</div>` : ''}
+      </div>`;
+    const card = (title, sub, content) => `
+      <div class="stats-card"><h3>${title}</h3>${sub ? `<div class="stats-sub">${sub}</div>` : ''}${content}</div>`;
+
+    const sizeNames = sizes.map(s => ({ name: deviceName(s.name), count: s.count || 0 }));
+    const refNames = refs.map(r => ({ name: r.name && r.name !== '(no data)' ? r.name : 'Lien direct ou favori', count: r.count || 0 }));
+
+    return `
+      <div class="stats-tiles">
+        ${tile('Visites', total, 'pages vues sur la période', true)}
+        ${tile('Paroles ouvertes', paroles.reduce((t, x) => t + x.count, 0))}
+        ${tile('Vidéos de cours lancées', cours.reduce((t, x) => t + x.count, 0))}
+        ${tile('PDF téléchargés', pdf.reduce((t, x) => t + x.count, 0), fiche.length ? fiche.reduce((t, x) => t + x.count, 0) + ' fiche(s) du mois ouverte(s)' : '')}
+      </div>
+      ${card('Visites par ' + unit, 'Survole une colonne pour voir le détail.', columnChart(buckets, unit))}
+      <div class="stats-grid2">
+        ${card('Chants les plus consultés', 'Nombre d\'ouvertures des paroles', rankList(paroles.slice(0, 10)))}
+        ${card('Cours vidéo les plus regardés', 'Nombre de lancements', rankList(cours.slice(0, 10)))}
+      </div>
+      <div style="height:1.5rem;"></div>
+      <div class="stats-grid2">
+        ${card('Sections visitées', '', rankList(pages.map(h => ({ name: STATS_PAGES[h.path] || h.title || h.path, count: h.count || 0 })).sort((a, b) => b.count - a.count)))}
+        ${card('Sur quel appareil', '', rankList(sizeNames))}
+      </div>
+      <div style="height:1.5rem;"></div>
+      ${card('D\'où viennent les visiteurs', 'Le site d\'où ils ont cliqué sur le lien', rankList(refNames))}`;
+  }
+
+  // Noms des tailles d'écran GoatCounter, en clair
+  function deviceName(name) {
+    const n = (name || '').toLowerCase();
+    if (!n || n.includes('unknown')) return 'Inconnu';
+    if (n.includes('large phones')) return 'Grand téléphone';
+    if (n.includes('phone')) return 'Téléphone';
+    if (n.includes('tablet')) return 'Tablette ou petit portable';
+    if (n.includes('larger than hd')) return 'Grand écran';
+    if (n.includes('computer') || n.includes('monitor')) return 'Ordinateur';
+    return name;
+  }
+
+  // Barres horizontales classées, une seule série : le nombre est écrit au bout de chaque barre
+  function rankList(rows) {
+    rows = rows.filter(r => r.count > 0);
+    if (!rows.length) return '<div class="stats-empty">Pas encore de données sur cette période.</div>';
+    const max = Math.max(...rows.map(r => r.count));
+    return `<div class="rank-list">${rows.map(r => `
+      <div class="rank-row">
+        <div class="rank-name" title="${esc(r.name)}">${esc(r.name)}</div>
+        <div class="rank-track">
+          <div class="rank-bar" style="width:${(r.count / max * 100).toFixed(1)}%;"></div>
+          <span class="rank-value">${r.count.toLocaleString('fr-FR')}</span>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  // Graduation « ronde » de l'axe : 1, 2, 4, 5, 10, 20, 40, 50, 100…
+  function niceMax(v) {
+    if (v <= 4) return Math.max(1, v);
+    const p = Math.pow(10, Math.floor(Math.log10(v)));
+    return [1, 2, 4, 5, 10].map(m => m * p).find(n => n >= v);
+  }
+
+  // Colonnes dans le temps : seule la valeur la plus haute est écrite, le reste au survol et dans le tableau
+  function columnChart(buckets, unit) {
+    const top = niceMax(Math.max(0, ...buckets.map(b => b.value)));
+    const ticks = top >= 2 && top % 2 === 0 ? [0, top / 2, top] : [0, top];
+    const peak = buckets.reduce((m, b) => (b.value > m.value ? b : m), buckets[0]);
+    const label = b => `${b.full} : ${b.value} visite${b.value > 1 ? 's' : ''}`;
+    const xIdx = [0, Math.floor((buckets.length - 1) / 2), buckets.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+    return `
+      <div class="col-chart" onmouseover="showColTip(event)" onfocusin="showColTip(event)" onmouseout="hideColTip(event)" onfocusout="hideColTip(event)">
+        <div class="col-ticks">${ticks.map(t => `<span style="bottom:${t / top * 100}%;">${t}</span>`).join('')}</div>
+        <div class="col-plot">
+          ${ticks.slice(1).map(t => `<div class="col-grid" style="bottom:${t / top * 100}%;"></div>`).join('')}
+          ${buckets.map(b => `
+            <div class="col" tabindex="0" data-tip="${esc(label(b))}" aria-label="${esc(label(b))}">
+              <div class="col-bar" style="height:${b.value / top * 100}%;"></div>
+              ${b === peak && b.value > 0 ? `<span class="col-peak" style="bottom:${b.value / top * 100}%;">${b.value}</span>` : ''}
+            </div>`).join('')}
+        </div>
+        <div class="col-x">${xIdx.map(i => `<span>${esc(buckets[i].short)}</span>`).join('')}</div>
+        <div class="chart-tip"></div>
+      </div>
+      <details class="stats-table">
+        <summary>Voir le tableau des chiffres</summary>
+        <table>
+          <thead><tr><th>${unit.charAt(0).toUpperCase() + unit.slice(1)}</th><th>Visites</th></tr></thead>
+          <tbody>${buckets.map(b => `<tr><td>${esc(b.full)}</td><td>${b.value}</td></tr>`).join('')}</tbody>
+        </table>
+      </details>`;
+  }
+
+  function showColTip(e) {
+    const col = e.target.closest('.col');
+    if (!col) return;
+    const chart = col.closest('.col-chart');
+    const tip = chart.querySelector('.chart-tip');
+    const c = col.getBoundingClientRect(), box = chart.getBoundingClientRect();
+    tip.textContent = col.dataset.tip;
+    tip.style.left = Math.min(Math.max(c.left + c.width / 2 - box.left, 70), box.width - 70) + 'px';
+    tip.style.top = (c.bottom - box.top - col.querySelector('.col-bar').offsetHeight) + 'px';
+    tip.style.display = 'block';
+  }
+
+  function hideColTip(e) {
+    const chart = e.target.closest('.col-chart');
+    if (chart && !chart.contains(e.relatedTarget)) chart.querySelector('.chart-tip').style.display = 'none';
   }
 
   // ---- VIDÉOS ----
