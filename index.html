@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- liste des sites dont la page a le droit de charger des scripts, images, vidéos, et à qui elle peut envoyer des données -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co https://img.youtube.com; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co https://img.youtube.com https://nacao-musique.goatcounter.com; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co https://nacao-musique.goatcounter.com; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Nação Capoeira – Música</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
@@ -909,6 +909,22 @@
 </footer>
 
 <script>
+// ---- STATISTIQUES (GoatCounter, sans cookie) ----
+// Le site est une seule page : on compte nous-mêmes chaque section affichée et quelques actions.
+// Les comptes partent dans une file d'attente tant que le script GoatCounter n'est pas chargé.
+const statsQueue = [];
+function track(vars) {
+  if (window.goatcounter && window.goatcounter.count) window.goatcounter.count(vars);
+  else statsQueue.push(vars);
+}
+function statsReady() {
+  while (statsQueue.length) window.goatcounter.count(statsQueue.shift());
+}
+// Une action (ouvrir des paroles, une vidéo...) : le nom ne doit pas commencer par "/"
+function trackEvent(type, titre) {
+  track({ path: `${type}/${titre}`, title: titre, event: true });
+}
+
 // ---- DATA ----
 let songs = [];
 
@@ -1021,7 +1037,18 @@ function renderMusic(list) {
 }
 
 // ---- NAVIGATION ----
+const PAGE_STATS = {
+  home: { path: '/', title: 'Accueil' },
+  apprendre: { path: '/apprendre', title: 'Apprendre' },
+  bibliotheque: { path: '/chants', title: 'Chants' },
+};
+let currentPage = null;
+
 function showPage(name) {
+  // une visite de section n'est comptée que si on change de section
+  if (name !== currentPage && PAGE_STATS[name]) track(PAGE_STATS[name]);
+  currentPage = name;
+
   // update nav
   document.querySelectorAll('.nav-links a').forEach(a => a.classList.remove('active'));
   const navMap = { home: 0, apprendre: 1, bibliotheque: 2 };
@@ -1077,6 +1104,7 @@ function markRefrain(text) {
 function openLyrics(id) {
   const song = songs.find(s => s.id === id);
   if (!song) return;
+  trackEvent('paroles', song.title);
   document.getElementById('lyrics-modal-title').textContent = song.title;
   if (song.translation) {
     const ptMarked = markRefrain(song.lyrics);
@@ -1244,7 +1272,9 @@ function renderVideos() {
 
 function openVideoById(id) {
   const v = videos.find(v => v.id === id);
-  if (v) openYoutubeVideo(v.youtube_url, v.titre, v.description || '');
+  if (!v) return;
+  trackEvent('cours', `${v.instrument} – ${v.titre}`);
+  openYoutubeVideo(v.youtube_url, v.titre, v.description || '');
 }
 
 function openYoutubeVideo(url, title, desc) {
@@ -1272,6 +1302,7 @@ function closeMenu() {
 function downloadPDF(id) {
   const song = songs.find(s => s.id === id);
   if (!song) return;
+  trackEvent('pdf', song.title);
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
@@ -1445,7 +1476,7 @@ function renderChantDuMois() {
     ${preview ? `<blockquote>${preview}…</blockquote>` : ''}
     <div class="chant-du-mois-actions">
       <button class="btn-primary" onclick="openLyrics(${s.id})">Voir les paroles</button>
-      ${chantDuMoisFiche ? `<a class="btn-outline" href="${esc(chantDuMoisFiche)}" target="_blank" rel="noopener">${/\.pdf$/i.test(chantDuMoisFiche) ? '📄' : '🖼️'} Fiche du chant</a>` : ''}
+      ${chantDuMoisFiche ? `<a class="btn-outline" href="${esc(chantDuMoisFiche)}" target="_blank" rel="noopener" onclick="trackEvent('fiche', songs.find(s => s.id === chantDuMoisId).title)">${/\.pdf$/i.test(chantDuMoisFiche) ? '📄' : '🖼️'} Fiche du chant</a>` : ''}
     </div>`;
   el.style.display = '';
   updateHomeGrid();
@@ -1463,5 +1494,12 @@ loadVideos();
 loadPhotos();
 loadClubInfo();
 </script>
+
+<!-- Statistiques de visite : GoatCounter (sans cookie, pas de bandeau). Version figée + empreinte.
+     no_onload : on compte nous-mêmes les sections (voir track()). Tableau de bord : https://nacao-musique.goatcounter.com -->
+<script data-goatcounter="https://nacao-musique.goatcounter.com/count"
+  data-goatcounter-settings='{"no_onload": true}'
+  async src="https://gc.zgo.at/count.v5.js" onload="statsReady()"
+  crossorigin="anonymous" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>
 </body>
 </html>
