@@ -1119,26 +1119,40 @@
   }
 
   async function gcFetch(path, params, key = gcKey) {
-    const res = await fetch(`${GC_API}${path}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: 'Bearer ' + key }
-    });
+    let res;
+    try {
+      res = await fetch(`${GC_API}${path}?${new URLSearchParams(params)}`, {
+        headers: { Authorization: 'Bearer ' + key }
+      });
+    } catch (e) {
+      // aucune réponse : connexion bloquée par le navigateur (bloqueur de pub...) ou coupée
+      throw Object.assign(new Error(e.message), { network: true });
+    }
     if (!res.ok) {
-      const err = new Error('GoatCounter ' + res.status);
-      err.status = res.status;
-      throw err;
+      // GoatCounter explique souvent l'erreur dans la réponse : on en garde le début
+      const text = (await res.text().catch(() => '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      throw Object.assign(new Error(text.slice(0, 160)), { status: res.status });
     }
     return res.json();
   }
 
+  // Période demandée à GoatCounter : du début du jour (UTC) il y a `days` jours, jusqu'à maintenant
+  function statsPeriod(days) {
+    const now = new Date();
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
+    return { first, now, params: { start: first.toISOString().slice(0, 19) + 'Z', end: now.toISOString().slice(0, 19) + 'Z' } };
+  }
+
   function statsErrorText(e) {
-    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : clique sur « changer la clé ».';
+    if (e.network) return "Ton navigateur n'a pas pu joindre GoatCounter. Si tu as un bloqueur de publicités (uBlock, AdGuard, Brave...), désactive-le pour nacao-musique.github.io, puis réessaie.";
+    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : vérifie-la ou crées-en une nouvelle.';
     if (e.status === 403) return "La clé n'a pas le droit de lire les statistiques : crée-en une avec ce droit.";
     if (e.status === 429) return 'Trop de demandes d\'un coup : réessaie dans quelques secondes.';
-    return 'Impossible de joindre GoatCounter pour le moment.';
+    return `GoatCounter a répondu par une erreur ${e.status || ''}${e.message ? ' : « ' + e.message + ' »' : ''}.`;
   }
 
   async function saveStatsKey() {
-    const key = document.getElementById('s-key').value.trim();
+    const key = document.getElementById('s-key').value.replace(/\s+/g, '').replace(/^Bearer/i, '');
     const errorEl = document.getElementById('s-key-error');
     const btn = document.getElementById('s-key-btn');
     errorEl.style.display = 'none';
@@ -1146,7 +1160,7 @@
     btn.disabled = true;
     btn.textContent = 'Vérification...';
     try {
-      await gcFetch('/stats/total', {}, key);  // la clé marche-t-elle ?
+      await gcFetch('/stats/hits', { ...statsPeriod(7).params, limit: 1 }, key);  // la clé marche-t-elle ?
       const { error } = await db.from('admin_secrets').upsert({ key: 'goatcounter_api_key', value: key });
       if (error) throw Object.assign(new Error(error.message), { supabase: true });
       gcKey = key;
@@ -1175,9 +1189,7 @@
     errorEl.style.display = 'none';
     body.classList.add('loading');  // on garde l'ancien affichage, estompé, pendant le chargement
 
-    const now = new Date();
-    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (statsDays - 1)));
-    const period = { start: first.toISOString().slice(0, 19) + 'Z', end: now.toISOString().slice(0, 19) + 'Z' };
+    const { first, now, params: period } = statsPeriod(statsDays);
     try {
       const [hits, sizes, refs] = await Promise.all([
         gcFetch('/stats/hits', { ...period, limit: 100 }),
