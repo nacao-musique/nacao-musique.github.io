@@ -427,7 +427,7 @@
       <div class="section-title">Présentation du groupe</div>
       <div class="form-card">
         <h2>Texte de présentation</h2>
-        <p class="form-hint">Affiché sur l'accueil à côté du chant du jour. Mets du texte entre **étoiles** pour le passer en gras. Laisse vide pour masquer le bloc.</p>
+        <p class="form-hint">Affiché sur l'accueil à côté du chant du mois. Mets du texte entre **étoiles** pour le passer en gras. Laisse vide pour masquer le bloc.</p>
         <div class="form-row">
           <div class="form-group full">
             <textarea id="i-presentation" style="min-height:180px;"></textarea>
@@ -486,6 +486,53 @@
         <div class="form-error" id="v-form-error"></div>
       </div>
 
+      <div class="form-card" id="edit-video-card" style="display:none;border-left:4px solid #f0c040;">
+        <h2>Modifier la vidéo</h2>
+        <input type="hidden" id="ev-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Instrument</label>
+            <select id="ev-instrument">
+              <option value="berimbau">Berimbau</option>
+              <option value="atabaque">Atabaque</option>
+              <option value="pandeiro">Pandeiro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Niveau</label>
+            <select id="ev-niveau">
+              <option value="base">Cours de base</option>
+              <option value="approfondissement">Approfondissement</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group full">
+            <label>Titre</label>
+            <input type="text" id="ev-titre">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group full">
+            <label>Lien YouTube</label>
+            <input type="text" id="ev-url">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group full">
+            <label>Description (optionnel)</label>
+            <input type="text" id="ev-desc">
+          </div>
+        </div>
+        <div style="display:flex;gap:1rem;margin-top:0.5rem;">
+          <button class="btn-submit" id="ev-save-btn" onclick="saveVideoEdit()">Sauvegarder</button>
+          <button class="btn-submit" style="background:#e0e0e0;color:#444;" onclick="cancelVideoEdit()">Annuler</button>
+        </div>
+        <div class="form-error" id="ev-error"></div>
+      </div>
+      <!-- en dehors du formulaire, qui se referme après la sauvegarde -->
+      <div class="form-success" id="ev-success" style="margin:-1rem 0 1.5rem;">✓ Vidéo modifiée !</div>
+
       <div class="section-title">Vidéos existantes</div>
       <div class="songs-list" id="videos-list">
         <div class="empty">Chargement...</div>
@@ -494,10 +541,10 @@
 
     <!-- ===== ONGLET CHANTS ===== -->
     <div class="tab-panel" id="tab-chants">
-      <div class="section-title">Ajouter une musique</div>
+      <div class="section-title">Ajouter un chant</div>
 
       <div class="form-card">
-        <h2>Nouvelle musique</h2>
+        <h2>Nouveau chant</h2>
         <div class="form-row">
           <div class="form-group">
             <label>Titre</label>
@@ -534,13 +581,13 @@
             <textarea id="f-translation" placeholder="Colle la traduction ligne par ligne..."></textarea>
           </div>
         </div>
-        <button class="btn-submit" id="submit-btn" onclick="addSong()">Ajouter la musique</button>
-        <div class="form-success" id="form-success">✓ Musique ajoutée avec succès !</div>
+        <button class="btn-submit" id="submit-btn" onclick="addSong()">Ajouter le chant</button>
+        <div class="form-success" id="form-success">✓ Chant ajouté !</div>
         <div class="form-error" id="form-error"></div>
       </div>
 
       <div class="form-card" id="edit-card" style="display:none;border-left:4px solid #f0c040;">
-        <h2>Modifier la musique</h2>
+        <h2>Modifier le chant</h2>
         <input type="hidden" id="e-id">
         <div class="form-row">
           <div class="form-group">
@@ -584,11 +631,12 @@
           <button class="btn-submit" id="edit-btn" onclick="saveEdit()">Sauvegarder</button>
           <button class="btn-submit" style="background:#e0e0e0;color:#444;" onclick="cancelEdit()">Annuler</button>
         </div>
-        <div class="form-success" id="edit-success">✓ Musique modifiée !</div>
         <div class="form-error" id="edit-error"></div>
       </div>
+      <!-- en dehors du formulaire, qui se referme après la sauvegarde -->
+      <div class="form-success" id="edit-success" style="margin:-1rem 0 1.5rem;">✓ Chant modifié !</div>
 
-      <div class="section-title">Musiques existantes</div>
+      <div class="section-title">Chants existants</div>
       <div class="songs-list" id="songs-list">
         <div class="empty">Chargement...</div>
       </div>
@@ -601,6 +649,13 @@
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+
+  // Même règle que sur le site (index.html) : youtu.be/ID, watch?v=ID, embed/ID, shorts/ID, live/ID
+  function getYoutubeId(url) {
+    const match = (url || '').match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([\w-]{11})/);
+    return match ? match[1] : null;
+  }
+  const YOUTUBE_INVALIDE = "Lien YouTube non reconnu : copie l'adresse de la vidéo depuis YouTube (bouton Partager).";
 
   function showMsg(el, text) {
     if (text) el.textContent = text;
@@ -925,17 +980,18 @@
   }
 
   // ---- VIDÉOS ----
+  let allVideos = [];
+
   async function loadVideos() {
     const { data, error } = await db
       .from('videos')
       .select('*')
       .order('id', { ascending: true });
 
+    allVideos = data || [];
     const list = document.getElementById('videos-list');
-    if (error || !data || !data.length) {
-      list.innerHTML = '<div class="empty">Aucune vidéo pour l\'instant.</div>';
-      return;
-    }
+    if (error) { list.innerHTML = `<div class="empty">Erreur : ${esc(error.message)}</div>`; return; }
+    if (!data.length) { list.innerHTML = '<div class="empty">Aucune vidéo pour l\'instant.</div>'; return; }
 
     const instrLabel = { berimbau: 'Berimbau', atabaque: 'Atabaque', pandeiro: 'Pandeiro' };
     const niveauLabel = { base: 'Base', approfondissement: 'Approfondissement' };
@@ -947,6 +1003,7 @@
           <span>${instrLabel[v.instrument]} — ${niveauLabel[v.niveau]}</span>
         </div>
         <span class="genre-tag tag-regional">${instrLabel[v.instrument]}</span>
+        <button class="btn-edit" onclick="editVideo(${v.id})">Modifier</button>
         <button class="btn-delete" onclick="deleteVideo(${v.id})">Supprimer</button>
       </div>`).join('');
   }
@@ -969,6 +1026,7 @@
       showMsg(errorEl, 'Titre et lien YouTube sont obligatoires.');
       return;
     }
+    if (!getYoutubeId(youtube_url)) { showMsg(errorEl, YOUTUBE_INVALIDE); return; }
 
     btn.disabled = true;
     btn.textContent = 'Ajout en cours...';
@@ -992,11 +1050,64 @@
     loadVideos();
   }
 
+  function editVideo(id) {
+    const v = allVideos.find(v => v.id === id);
+    if (!v) return;
+    document.getElementById('ev-id').value = v.id;
+    document.getElementById('ev-instrument').value = v.instrument;
+    document.getElementById('ev-niveau').value = v.niveau;
+    document.getElementById('ev-titre').value = v.titre || '';
+    document.getElementById('ev-url').value = v.youtube_url || '';
+    document.getElementById('ev-desc').value = v.description || '';
+    document.getElementById('ev-success').style.display = 'none';
+    document.getElementById('ev-error').style.display = 'none';
+    document.getElementById('edit-video-card').style.display = 'block';
+    document.getElementById('edit-video-card').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function cancelVideoEdit() {
+    document.getElementById('edit-video-card').style.display = 'none';
+  }
+
+  async function saveVideoEdit() {
+    const id = document.getElementById('ev-id').value;
+    const instrument = document.getElementById('ev-instrument').value;
+    const niveau = document.getElementById('ev-niveau').value;
+    const titre = document.getElementById('ev-titre').value.trim();
+    const youtube_url = document.getElementById('ev-url').value.trim();
+    const description = document.getElementById('ev-desc').value.trim();
+
+    const btn = document.getElementById('ev-save-btn');
+    const successEl = document.getElementById('ev-success');
+    const errorEl = document.getElementById('ev-error');
+    successEl.style.display = 'none';
+    errorEl.style.display = 'none';
+    if (!titre || !youtube_url) { showMsg(errorEl, 'Titre et lien YouTube sont obligatoires.'); return; }
+    if (!getYoutubeId(youtube_url)) { showMsg(errorEl, YOUTUBE_INVALIDE); return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Sauvegarde...';
+    const { data, error } = await db.from('videos').update({
+      instrument, niveau, titre, youtube_url, description: description || null
+    }).eq('id', id).select('id');
+    btn.disabled = false;
+    btn.textContent = 'Sauvegarder';
+
+    if (error || !data.length) {
+      showMsg(errorEl, 'Erreur : ' + (error ? error.message : 'modification refusée (droits admin ?)'));
+      return;
+    }
+    showMsg(successEl);
+    cancelVideoEdit();
+    loadVideos();
+  }
+
   async function deleteVideo(id) {
     if (!confirm('Supprimer cette vidéo ?')) return;
     const { data, error } = await db.from('videos').delete().eq('id', id).select('id');
     if (writeFailed(error, data)) return;
     document.getElementById('vrow-' + id).remove();
+    if (document.getElementById('ev-id').value === String(id)) cancelVideoEdit();
   }
 
   // ---- CHANTS ----
@@ -1010,10 +1121,8 @@
       .order('id', { ascending: false });
     allSongs = data || [];
     const list = document.getElementById('songs-list');
-    if (error || !data.length) {
-      list.innerHTML = '<div class="empty">Aucune musique pour l\'instant.</div>';
-      return;
-    }
+    if (error) { list.innerHTML = `<div class="empty">Erreur : ${esc(error.message)}</div>`; return; }
+    if (!data.length) { list.innerHTML = '<div class="empty">Aucun chant pour l\'instant.</div>'; return; }
     list.innerHTML = data.map(s => {
       const tagClass = { angola: 'tag-angola', regional: 'tag-regional', ladainha: 'tag-ladainha' }[s.genre];
       const tagLabel = { angola: 'Angola', regional: 'Regional', ladainha: 'Ladainha' }[s.genre];
@@ -1049,6 +1158,7 @@
       showMsg(errorEl, 'Titre, genre et paroles sont obligatoires.');
       return;
     }
+    if (video_url && !getYoutubeId(video_url)) { showMsg(errorEl, YOUTUBE_INVALIDE); return; }
 
     btn.disabled = true;
     btn.textContent = 'Ajout en cours...';
@@ -1058,7 +1168,7 @@
     }]);
 
     btn.disabled = false;
-    btn.textContent = 'Ajouter la musique';
+    btn.textContent = 'Ajouter le chant';
 
     if (error) {
       showMsg(errorEl, 'Erreur : ' + error.message);
@@ -1084,6 +1194,8 @@
     document.getElementById('e-video').value = song.video_url || '';
     document.getElementById('e-lyrics').value = song.lyrics || '';
     document.getElementById('e-translation').value = song.translation || '';
+    document.getElementById('edit-success').style.display = 'none';
+    document.getElementById('edit-error').style.display = 'none';
     document.getElementById('edit-card').style.display = 'block';
     document.getElementById('edit-card').scrollIntoView({ behavior: 'smooth' });
   }
@@ -1106,6 +1218,8 @@
     const errorEl = document.getElementById('edit-error');
     successEl.style.display = 'none';
     errorEl.style.display = 'none';
+    if (!title || !lyrics) { showMsg(errorEl, 'Titre et paroles sont obligatoires.'); return; }
+    if (video_url && !getYoutubeId(video_url)) { showMsg(errorEl, YOUTUBE_INVALIDE); return; }
     btn.disabled = true;
     btn.textContent = 'Sauvegarde...';
 
@@ -1129,10 +1243,11 @@
   }
 
   async function deleteSong(id) {
-    if (!confirm('Supprimer cette musique ?')) return;
+    if (!confirm('Supprimer ce chant ?')) return;
     const { data, error } = await db.from('songs').delete().eq('id', id).select('id');
     if (writeFailed(error, data)) return;
     document.getElementById('row-' + id).remove();
+    if (document.getElementById('e-id').value === String(id)) cancelEdit();
     loadChantDuMois();
   }
 
