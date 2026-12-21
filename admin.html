@@ -1145,7 +1145,7 @@
 
   function statsErrorText(e) {
     if (e.network) return "Ton navigateur n'a pas pu joindre GoatCounter. Si tu as un bloqueur de publicités (uBlock, AdGuard, Brave...), désactive-le pour nacao-musique.github.io, puis réessaie.";
-    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : vérifie-la ou crées-en une nouvelle.';
+    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : vérifie-la ou crée-en une nouvelle.';
     if (e.status === 403) return "La clé n'a pas le droit de lire les statistiques : crée-en une avec ce droit.";
     if (e.status === 429) return 'Trop de demandes d\'un coup : réessaie dans quelques secondes.';
     return `GoatCounter a répondu par une erreur ${e.status || ''}${e.message ? ' : « ' + e.message + ' »' : ''}.`;
