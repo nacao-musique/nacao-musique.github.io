@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- liste des sites dont la page a le droit de charger des scripts, images, vidéos, et à qui elle peut envoyer des données -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co https://img.youtube.com; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Nação Capoeira – Música</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
@@ -758,8 +760,12 @@
   .page.active { animation: fadeUp 0.3s ease; }
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<!-- versions figées + empreinte (integrity) : le navigateur refuse un fichier modifié sur le CDN.
+     Pour mettre à jour une bibliothèque, changer la version ET recalculer l'empreinte. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"
+  integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+  integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous"></script>
 
 <script>
   const { createClient } = window.supabase;

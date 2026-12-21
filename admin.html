@@ -3,9 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- liste des sites dont la page a le droit de charger des scripts et images, et à qui elle peut envoyer des données -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="robots" content="noindex">
 <title>Admin – Nação Capoeira</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- version figée + empreinte : même bibliothèque que sur index.html -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"
+  integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
 <script>
   const { createClient } = window.supabase;
   const db = createClient(
@@ -681,7 +686,7 @@
             <div class="preview"><div class="preview-frame mobile" id="pprev-m-${p.id}"></div><span class="photo-label">Téléphone</span></div>
           </div>
           <input type="text" value="${esc(p.caption)}" placeholder="Légende" onchange="updateCaption(${p.id}, this)">
-          <button class="btn-delete" style="align-self:flex-start;" onclick="deletePhoto(${p.id}, '${esc(p.path)}')">Supprimer</button>
+          <button class="btn-delete" style="align-self:flex-start;" onclick="deletePhoto(${p.id})">Supprimer</button>
         </div>
       </div>`).join('');
     data.forEach(p => renderPhotoSettings(p.id));
@@ -794,7 +799,9 @@
     input.style.borderColor = (error || !data.length) ? '#c0392b' : '#2d7a3e';
   }
 
-  async function deletePhoto(id, path) {
+  // le chemin du fichier est repris de la liste chargée, plutôt que glissé dans le onclick
+  async function deletePhoto(id) {
+    const path = photos[id] && photos[id].path;
     if (!confirm('Supprimer cette photo ?')) return;
     const { data, error } = await db.from('photos').delete().eq('id', id).select('id');
     if (writeFailed(error, data)) return;
