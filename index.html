@@ -628,15 +628,14 @@
   gap: 1rem;
 }
 .video-card {
-  background: var(--white);
-  border: 1px solid #e0e0e0;
+  background: var(--blue);
   border-radius: var(--radius);
   overflow: hidden;
   cursor: pointer;
   transition: box-shadow 0.2s, transform 0.2s;
 }
 .video-card:hover {
-  box-shadow: 0 6px 20px rgba(0,0,140,0.12);
+  box-shadow: 0 6px 20px rgba(0,0,140,0.25);
   transform: translateY(-2px);
 }
 .video-card-thumb {
@@ -666,9 +665,10 @@
 }
 .video-card-body {
   padding: 0.85rem 1rem;
+  color: var(--white);
 }
 .video-card-body strong { display: block; font-size: 0.9rem; margin-bottom: 0.25rem; }
-.video-card-body span { font-size: 0.78rem; color: var(--text-muted); }
+.video-card-body span { font-size: 0.78rem; color: rgba(255,255,255,0.7); }
 .approfondissement-title {
   font-family: 'Bebas Neue', cursive;
   font-size: 1.4rem;
