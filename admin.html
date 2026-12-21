@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- liste des sites dont la page a le droit de charger des scripts et images, et à qui elle peut envoyer des données -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co https://nacao-musique.goatcounter.com; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Admin – Nação Capoeira</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -13,10 +13,9 @@
   integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
 <script>
   const { createClient } = window.supabase;
-  const db = createClient(
-    'https://awsydxtbncckdaatepiq.supabase.co',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3c3lkeHRibmNja2RhYXRlcGlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MDYyNDksImV4cCI6MjA5MDE4MjI0OX0.6ZSETgQe0R7Q20c5Jm8kl7IK_OTaTG25TI8jZHBPaxA'
-  );
+  const SUPABASE_URL = 'https://awsydxtbncckdaatepiq.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3c3lkeHRibmNja2RhYXRlcGlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MDYyNDksImV4cCI6MjA5MDE4MjI0OX0.6ZSETgQe0R7Q20c5Jm8kl7IK_OTaTG25TI8jZHBPaxA';
+  const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 </script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -518,7 +517,7 @@
       <!-- première fois : enregistrer la clé API GoatCounter -->
       <div class="form-card" id="stats-setup" style="display:none;">
         <h2>Brancher les statistiques</h2>
-        <p class="form-hint">Une seule fois : crée une clé de lecture sur GoatCounter et colle-la ici. Elle est rangée dans Supabase, lisible uniquement par les admins connectés.</p>
+        <p class="form-hint">Une seule fois : crée une clé de lecture sur GoatCounter et colle-la ici. Elle est rangée dans Supabase, lisible uniquement par les admins connectés, et c'est Supabase qui interroge GoatCounter.</p>
         <ol class="form-hint" style="padding-left:1.2rem;margin-top:-0.5rem;">
           <li>Va sur <a href="https://nacao-musique.goatcounter.com" target="_blank" rel="noopener">nacao-musique.goatcounter.com</a> et connecte-toi.</li>
           <li>En haut à droite, clique sur ton nom, puis sur <strong>API</strong>.</li>
@@ -1092,21 +1091,21 @@
     showMsg(successEl);
   }
 
-  // ---- STATISTIQUES (API GoatCounter) ----
-  // La clé de lecture est rangée dans la table admin_secrets (lisible uniquement par les admins).
-  const GC_API = 'https://nacao-musique.goatcounter.com/api/v0';
+  // ---- STATISTIQUES (GoatCounter, via la fonction Supabase « stats ») ----
+  // Le navigateur ne contacte jamais GoatCounter : il demande les chiffres à Supabase (supabase/functions/stats),
+  // qui les demande à GoatCounter avec la clé rangée dans admin_secrets (lisible uniquement par les admins).
   const STATS_PAGES = { '/': 'Accueil', '/apprendre': 'Apprendre', '/chants': 'Chants' };
-  let gcKey = null;
+  let hasStatsKey = null;
   let statsOpened = false;
   let statsDays = 30;
 
   async function openStats() {
     statsOpened = true;
-    if (gcKey === null) {
+    if (hasStatsKey === null) {
       const { data } = await db.from('admin_secrets').select('value').eq('key', 'goatcounter_api_key').maybeSingle();
-      gcKey = (data && data.value) || '';
+      hasStatsKey = !!(data && data.value);
     }
-    if (!gcKey) { showStatsSetup(); return; }
+    if (!hasStatsKey) { showStatsSetup(); return; }
     document.getElementById('stats-setup').style.display = 'none';
     document.getElementById('stats-content').style.display = 'block';
     loadStats();
@@ -1118,25 +1117,25 @@
     document.getElementById('s-key').value = '';
   }
 
-  async function gcFetch(path, params, key = gcKey) {
+  async function gcFetch(path, params) {
+    const { data: { session } } = await db.auth.getSession();
     let res;
     try {
-      res = await fetch(`${GC_API}${path}?${new URLSearchParams(params)}`, {
-        headers: { Authorization: 'Bearer ' + key }
+      res = await fetch(`${SUPABASE_URL}/functions/v1/stats?${new URLSearchParams({ path, ...params })}`, {
+        headers: { Authorization: 'Bearer ' + (session ? session.access_token : SUPABASE_ANON_KEY), apikey: SUPABASE_ANON_KEY }
       });
     } catch (e) {
-      // aucune réponse : connexion bloquée par le navigateur (bloqueur de pub...) ou coupée
-      throw Object.assign(new Error(e.message), { network: true });
+      throw Object.assign(new Error(e.message), { code: 'network' });
     }
-    if (!res.ok) {
-      // GoatCounter explique souvent l'erreur dans la réponse : on en garde le début
-      const text = (await res.text().catch(() => '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-      throw Object.assign(new Error(text.slice(0, 160)), { status: res.status });
-    }
-    return res.json();
+    if (res.ok) return res.json();
+    const body = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(body.detail || body.message || ''), {
+      code: body.error || (res.status === 404 ? 'no_function' : res.status === 401 ? 'session' : 'http'),
+      status: body.status || res.status,
+    });
   }
 
-  // Période demandée à GoatCounter : du début du jour (UTC) il y a `days` jours, jusqu'à maintenant
+  // Période demandée : du début du jour (UTC) il y a `days` jours, jusqu'à maintenant
   function statsPeriod(days) {
     const now = new Date();
     const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
@@ -1144,11 +1143,22 @@
   }
 
   function statsErrorText(e) {
-    if (e.network) return "Ton navigateur n'a pas pu joindre GoatCounter. Si tu as un bloqueur de publicités (uBlock, AdGuard, Brave...), désactive-le pour nacao-musique.github.io, puis réessaie.";
-    if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : vérifie-la ou crée-en une nouvelle.';
-    if (e.status === 403) return "La clé n'a pas le droit de lire les statistiques : crée-en une avec ce droit.";
-    if (e.status === 429) return 'Trop de demandes d\'un coup : réessaie dans quelques secondes.';
-    return `GoatCounter a répondu par une erreur ${e.status || ''}${e.message ? ' : « ' + e.message + ' »' : ''}.`;
+    switch (e.code) {
+      // tant que la fonction n'existe pas, Supabase refuse aussi la vérification préalable du navigateur :
+      // ça se présente comme une coupure réseau
+      case 'network': return "Impossible de joindre la fonction « stats » de Supabase : vérifie qu'elle est bien installée (Edge Functions) et ta connexion internet, puis réessaie.";
+      case 'no_function': return "La fonction « stats » n'est pas encore installée dans Supabase (Edge Functions).";
+      case 'session': return 'Ta session a expiré : déconnecte-toi puis reconnecte-toi.';
+      case 'not_admin': return "Ton compte n'a pas les droits admin.";
+      case 'no_key': return 'Aucune clé GoatCounter enregistrée.';
+      case 'goatcounter_unreachable': return 'Supabase n\'a pas pu joindre GoatCounter : réessaie dans un moment.';
+      case 'goatcounter':
+        if (e.status === 401) return 'GoatCounter refuse la clé (supprimée ou mal copiée) : clique sur « changer la clé » et recolle-la.';
+        if (e.status === 403) return "La clé n'a pas le droit de lire les statistiques : crée-en une avec ce droit.";
+        if (e.status === 429) return 'Trop de demandes d\'un coup : réessaie dans quelques secondes.';
+        return `GoatCounter a répondu par une erreur ${e.status}${e.message ? ' : « ' + e.message + ' »' : ''}.`;
+      default: return `Erreur ${e.status || ''}${e.message ? ' : « ' + e.message + ' »' : ''}.`;
+    }
   }
 
   async function saveStatsKey() {
@@ -1159,16 +1169,17 @@
     if (!key) { showMsg(errorEl, 'Colle la clé avant d\'enregistrer.'); return; }
     btn.disabled = true;
     btn.textContent = 'Vérification...';
-    try {
-      await gcFetch('/stats/hits', { ...statsPeriod(7).params, limit: 1 }, key);  // la clé marche-t-elle ?
-      const { error } = await db.from('admin_secrets').upsert({ key: 'goatcounter_api_key', value: key });
-      if (error) throw Object.assign(new Error(error.message), { supabase: true });
-      gcKey = key;
-      openStats();
-    } catch (e) {
-      showMsg(errorEl, e.supabase
-        ? "Clé valide, mais pas enregistrée : lance d'abord le script supabase/admin-secrets.sql dans Supabase. (" + e.message + ')'
-        : statsErrorText(e));
+    const { error } = await db.from('admin_secrets').upsert({ key: 'goatcounter_api_key', value: key });
+    if (error) {
+      showMsg(errorEl, "Clé non enregistrée : lance d'abord le script supabase/admin-secrets.sql dans Supabase. (" + error.message + ')');
+    } else {
+      hasStatsKey = true;
+      try {
+        await gcFetch('/stats/hits', { ...statsPeriod(7).params, limit: 1 });  // la clé marche-t-elle ?
+        openStats();
+      } catch (e) {
+        showMsg(errorEl, 'Clé enregistrée, mais le test a échoué. ' + statsErrorText(e));
+      }
     }
     btn.disabled = false;
     btn.textContent = 'Enregistrer la clé';
@@ -1198,7 +1209,8 @@
       ]);
       body.innerHTML = renderStats(hits.hits || [], (sizes.stats || []), (refs.stats || []), first, now);
     } catch (e) {
-      showMsg(errorEl, statsErrorText(e));
+      if (e.code === 'no_key') { hasStatsKey = false; showStatsSetup(); }
+      else showMsg(errorEl, statsErrorText(e));
     }
     body.classList.remove('loading');
   }
