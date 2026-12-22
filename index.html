@@ -937,7 +937,7 @@
       <button class="link-btn" onclick="clearCarnet()">Vider</button>
       <button class="btn-primary" onclick="downloadCarnet(false)">PDF normal</button>
       <button class="btn-primary" onclick="downloadCarnet(true)">Carnet à plier</button>
-      <p>Carnet : imprime en recto seul, plie chaque feuille en deux avec la couverture devant, puis agrafe à gauche.</p>
+      <p>Carnet : imprime en recto seul, plie chaque feuille en deux, glisse-les dans la couverture, puis agrafe à gauche.</p>
     </div>
   </div>
 </div>
@@ -1526,11 +1526,12 @@ function downloadPDF(id) {
   pdfOpen(doc, song.title);
 }
 
-// PDF de plusieurs chants : couverture, sommaire, puis les chants de A à Z.
+// PDF de plusieurs chants : couverture, puis les chants de A à Z.
 // Fond blanc et peu de couleur, pour économiser l'encre. Deux versions de la même mise en page :
-// - PDF normal : une page par feuille A4 verticale (petite page agrandie, d'où doc.zoom) ;
+// - PDF normal : une page par feuille A4 verticale (petite page agrandie, d'où doc.zoom), avec un sommaire ;
 // - carnet à plier : deux petites pages par feuille A4 horizontale, imprimée en recto seul. La page impaire est
 //   à droite : feuille pliée en deux, pli à gauche, elle se retrouve devant et la suivante derrière.
+//   La première feuille porte la couverture et la 4e de couverture : les autres, pliées, se glissent dedans.
 // Mesures d'une petite page, en mm (bottom : dernière ligne de texte possible)
 const CARNET = {
   width: 148.5, left: 13, right: 135.5, top: 19, bottom: 194, tocRows: 21,
@@ -1597,7 +1598,7 @@ function buildCarnet(list, folded) {
   const goTo = n => {
     page = n;
     // carnet : pages impaires à droite, avec 2,5 mm de plus du côté du pli pour les agrafes
-    if (folded) ox = n === 1 ? CARNET.width : n % 2 ? CARNET.width + 2.5 : -2.5;
+    if (folded) ox = (n % 2 ? CARNET.width : 0) + (n <= 2 ? 0 : n % 2 ? 2.5 : -2.5);
     doc.setPage(sheetOf(n));
   };
   const newPage = () => {
@@ -1609,11 +1610,12 @@ function buildCarnet(list, folded) {
       doc.setLineWidth(0.1);
       doc.line(CARNET.width, 0, CARNET.width, 210);
     }
-    if (page > 1) {
+    const number = folded ? page - 2 : page;  // dans le carnet, on compte à partir du premier chant
+    if (page > 1 && number > 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5 * doc.zoom);
       doc.setTextColor(90, 90, 90);
-      doc.text(String(page), ox + CARNET.width / 2, 204, { align: 'center' });
+      doc.text(String(number), ox + CARNET.width / 2, 204, { align: 'center' });
     }
     return CARNET.top;
   };
@@ -1646,9 +1648,27 @@ function buildCarnet(list, folded) {
   doc.setTextColor(120, 120, 120);
   doc.text('nacao-musique.github.io', center, 194, { align: 'center' });
 
-  // place du sommaire, rempli à la fin quand les numéros de page sont connus
+  // place du sommaire, rempli à la fin quand les numéros de page sont connus (4e de couverture pour le carnet)
   const tocStart = page + 1;
-  for (let i = 0; i < list.length; i += CARNET.tocRows) newPage();
+  if (folded) {
+    newPage();
+    const middle = ox + CARNET.width / 2;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(24 * doc.zoom);
+    doc.setTextColor(0, 2, 142);
+    doc.text('Axé !', middle, 96, { align: 'center' });
+    doc.setDrawColor(240, 192, 64);
+    doc.setLineWidth(0.8);
+    doc.line(middle - 18, 102, middle + 18, 102);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10 * doc.zoom);
+    doc.setTextColor(60, 60, 60);
+    doc.text('Les vidéos, les traductions et tous les chants sur', middle, 114, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text('nacao-musique.github.io', middle, 120.5, { align: 'center' });
+  } else {
+    for (let i = 0; i < list.length; i += CARNET.tocRows) newPage();
+  }
 
   // les chants
   let y = Infinity;  // dernière ligne écrite
@@ -1705,7 +1725,7 @@ function buildCarnet(list, folded) {
   });
 
   // le sommaire
-  list.forEach((song, i) => {
+  if (!folded) list.forEach((song, i) => {
     const line = i % CARNET.tocRows, lineY = 40 + line * 7.6;
     goTo(tocStart + Math.floor(i / CARNET.tocRows));
     if (line === 0) {
