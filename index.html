@@ -502,7 +502,9 @@
     transition: all 0.15s;
   }
   .action-btn:hover { background: var(--blue); color: var(--yellow); }
-  .carnet-btn.active { background: var(--yellow); color: var(--blue); }
+  .print-check { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .print-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+  .print-check:has(input:checked) { background: var(--yellow); color: var(--blue); }
   .music-meta { font-size: 0.78rem; color: var(--text-muted); }
 
   /* tri + carnet (PDF de plusieurs chants) */
@@ -920,8 +922,8 @@
 
     <div class="library-tools">
       <div>
-        Fais ton carnet : appuie sur « + Carnet » sur les chants que tu veux, et télécharge-les en PDF normal ou en petit carnet à plier.
-        <button class="link-btn" id="carnet-favs" style="display:none;" onclick="addFavsToCarnet()">Ajouter mes favoris ❤</button>
+        Pour imprimer plusieurs chants d'un coup, coche « À imprimer » sur ceux que tu veux : ils seront réunis dans un seul PDF.
+        <button class="link-btn" id="carnet-favs" style="display:none;" onclick="addFavsToCarnet()">Cocher mes favoris ❤</button>
       </div>
       <label>Trier <select id="sort-select" onchange="filterMusic()">
         <option value="az">A → Z</option>
@@ -934,10 +936,10 @@
 
     <div class="carnet-bar" id="carnet-bar" style="display:none;">
       <span id="carnet-count"></span>
-      <button class="link-btn" onclick="clearCarnet()">Vider</button>
+      <button class="link-btn" onclick="clearCarnet()">Tout décocher</button>
       <button class="btn-primary" onclick="downloadCarnet(false)">PDF normal</button>
       <button class="btn-primary" onclick="downloadCarnet(true)">Carnet à plier</button>
-      <p>Carnet : imprime en recto seul, plie chaque feuille en deux, glisse-les dans la couverture, puis agrafe à gauche.</p>
+      <p>Carnet à plier : imprime en recto seul, plie chaque feuille en deux, glisse-les dans la couverture, puis agrafe à gauche.</p>
     </div>
   </div>
 </div>
@@ -1069,11 +1071,8 @@ function carnetSongs() {
   return sortSongs(songs.filter(s => carnet.includes(s.id)), 'az');
 }
 
-function toggleCarnet(id, btn) {
+function toggleCarnet(id) {
   carnet = carnet.includes(id) ? carnet.filter(c => c !== id) : [...carnet, id];
-  const inCarnet = carnet.includes(id);
-  btn.classList.toggle('active', inCarnet);
-  btn.textContent = inCarnet ? '✓ Carnet' : '+ Carnet';
   updateCarnet();
 }
 
@@ -1091,7 +1090,7 @@ function clearCarnet() {
 function updateCarnet() {
   try { localStorage.setItem('nacao_carnet', JSON.stringify(carnet)); } catch (e) {}
   const n = carnetSongs().length;
-  document.getElementById('carnet-count').textContent = `${n} chant${n > 1 ? 's' : ''} dans ton carnet`;
+  document.getElementById('carnet-count').textContent = `${n} chant${n > 1 ? 's' : ''} à imprimer`;
   document.getElementById('carnet-bar').style.display = n ? '' : 'none';
   const favsLeft = songs.some(s => favorites.includes(s.id) && !carnet.includes(s.id));
   document.getElementById('carnet-favs').style.display = favsLeft ? '' : 'none';
@@ -1140,7 +1139,6 @@ function renderMusic(list) {
   noRes.style.display = 'none';
   grid.innerHTML = list.map(s => {
     const isFav = favorites.includes(s.id);
-    const inCarnet = carnet.includes(s.id);
     return `
     <div class="music-card" style="cursor:pointer;" onclick="openLyrics(${s.id})">
       <div class="music-card-top">
@@ -1152,7 +1150,7 @@ function renderMusic(list) {
       <div class="music-actions">
         <button class="action-btn" onclick="event.stopPropagation();openLyrics(${s.id})">📜 Paroles</button>
         <button class="action-btn" onclick="event.stopPropagation();downloadPDF(${s.id})">📄 PDF</button>
-        <button class="action-btn carnet-btn ${inCarnet ? 'active' : ''}" onclick="event.stopPropagation();toggleCarnet(${s.id}, this)" title="Ajouter au carnet PDF">${inCarnet ? '✓' : '+'} Carnet</button>
+        <label class="action-btn print-check" onclick="event.stopPropagation()"><input type="checkbox" ${carnet.includes(s.id) ? 'checked' : ''} onchange="toggleCarnet(${s.id})"> À imprimer</label>
       </div>
     </div>`;
   }).join('');
