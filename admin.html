@@ -149,6 +149,9 @@
     margin-bottom: 1.5rem;
   }
   .form-hint { font-size: 0.82rem; color: #666; margin: -1rem 0 1.25rem; line-height: 1.5; }
+  /* aide-mémoire des commandes de mise en forme, au-dessus des champs Paroles et Traduction */
+  .syntax-hint { font-size: 0.78rem; color: #666; line-height: 1.9; }
+  .syntax-hint code { background: #e8eef8; color: #0a1a3d; padding: 0.1rem 0.4rem; border-radius: 4px; font-size: 0.75rem; white-space: nowrap; }
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -685,10 +688,12 @@
         <div class="form-row">
           <div class="form-group full">
             <label>Paroles (Portugais)</label>
+            <div class="syntax-hint"><code>**texte**</code> gras &nbsp;·&nbsp; <code>[refrain]</code> … <code>[/refrain]</code> encadre le refrain, sur une ou plusieurs lignes &nbsp;·&nbsp; ligne vide = nouveau couplet</div>
             <textarea id="f-lyrics" placeholder="Colle les paroles en portugais..."></textarea>
           </div>
           <div class="form-group full">
             <label>Traduction (Français)</label>
+            <div class="syntax-hint">Une ligne de paroles = une ligne de traduction &nbsp;·&nbsp; <code>**texte**</code> gras &nbsp;·&nbsp; pas besoin de remettre <code>[refrain]</code></div>
             <textarea id="f-translation" placeholder="Colle la traduction ligne par ligne..."></textarea>
           </div>
         </div>
@@ -729,12 +734,14 @@
         <div class="form-row">
           <div class="form-group full">
             <label>Paroles (Portugais)</label>
+            <div class="syntax-hint"><code>**texte**</code> gras &nbsp;·&nbsp; <code>[refrain]</code> … <code>[/refrain]</code> encadre le refrain, sur une ou plusieurs lignes &nbsp;·&nbsp; ligne vide = nouveau couplet</div>
             <textarea id="e-lyrics"></textarea>
           </div>
         </div>
         <div class="form-row">
           <div class="form-group full">
             <label>Traduction (Français)</label>
+            <div class="syntax-hint">Une ligne de paroles = une ligne de traduction &nbsp;·&nbsp; <code>**texte**</code> gras &nbsp;·&nbsp; pas besoin de remettre <code>[refrain]</code></div>
             <textarea id="e-translation"></textarea>
           </div>
         </div>
