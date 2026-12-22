@@ -487,13 +487,14 @@
   .tag-ladainha { background: #e8f5e9; color: #1b5e20; }
   .music-actions {
     display: flex;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
   }
   .action-btn {
     background: var(--blue-pale);
     color: var(--blue);
     border: none;
-    padding: 0.4rem 0.85rem;
+    padding: 0.4rem 0.65rem;
     border-radius: 6px;
     font-size: 0.8rem;
     font-weight: 600;
@@ -501,7 +502,58 @@
     transition: all 0.15s;
   }
   .action-btn:hover { background: var(--blue); color: var(--yellow); }
+  .carnet-btn.active { background: var(--yellow); color: var(--blue); }
   .music-meta { font-size: 0.78rem; color: var(--text-muted); }
+
+  /* tri + carnet (PDF de plusieurs chants) */
+  .library-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    margin-bottom: 1.25rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .library-tools select {
+    font-family: 'Barlow', sans-serif;
+    font-size: 0.85rem;
+    color: var(--blue);
+    font-weight: 600;
+    border: 1.5px solid #ddd;
+    border-radius: 20px;
+    padding: 0.35rem 0.75rem;
+    background: var(--white);
+    margin-left: 0.4rem;
+  }
+  .link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--blue);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .carnet-bar {
+    position: sticky;
+    bottom: 1rem;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+    padding: 0.75rem 0.75rem 0.75rem 1.5rem;
+    background: var(--blue);
+    color: var(--white);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 28px rgba(0,2,142,0.35);
+  }
+  .carnet-bar span { flex: 1; font-weight: 600; }
+  .carnet-bar .link-btn { color: rgba(255,255,255,0.8); font-size: 0.85rem; }
+  .carnet-bar .btn-primary { padding: 0.65rem 1.25rem; font-size: 0.85rem; }
 
   /* PAROLES MODAL */
   .refrain-block {
@@ -677,6 +729,8 @@
   .section { padding: 2rem 1rem; }
   .videos-base-grid { grid-template-columns: 1fr; }
   .home-grid { grid-template-columns: 1fr; }
+  .carnet-bar { gap: 0.9rem; padding-left: 1rem; font-size: 0.9rem; }
+  .carnet-bar .btn-primary { padding: 0.65rem 0.9rem; letter-spacing: 0; }
   .hero.has-photos .hero-slides::after { background: rgba(0,2,142,0.84); }
   .hero { padding-bottom: 3rem; }
   .hero-caption { left: 0; right: 0; bottom: 2.1rem; text-align: center; }
@@ -861,8 +915,25 @@
       </div>
     </div>
 
+    <div class="library-tools">
+      <div>
+        Fais ton carnet : appuie sur « + Carnet » sur les chants que tu veux, et télécharge-les en un seul PDF.
+        <button class="link-btn" id="carnet-favs" style="display:none;" onclick="addFavsToCarnet()">Ajouter mes favoris ❤</button>
+      </div>
+      <label>Trier <select id="sort-select" onchange="filterMusic()">
+        <option value="az">A → Z</option>
+        <option value="recent">Plus récents</option>
+      </select></label>
+    </div>
+
     <div class="music-grid" id="music-grid"></div>
     <div class="no-results" id="no-results" style="display:none;">Aucun chant trouvé pour ce filtre.</div>
+
+    <div class="carnet-bar" id="carnet-bar" style="display:none;">
+      <span id="carnet-count"></span>
+      <button class="link-btn" onclick="clearCarnet()">Vider</button>
+      <button class="btn-primary" onclick="downloadCarnet()">Créer mon PDF</button>
+    </div>
   </div>
 </div>
 
@@ -981,7 +1052,50 @@ function toggleFav(id, btn) {
     btn.classList.add('active');
   }
   saveFavs();
+  updateCarnet();
   if (currentGenre === 'fav') filterMusic();
+}
+
+// Carnet : les chants choisis pour être réunis dans un seul PDF, gardés dans le navigateur
+let carnet = [];
+try { carnet = JSON.parse(localStorage.getItem('nacao_carnet') || '[]'); } catch (e) {}
+
+function carnetSongs() {
+  return sortSongs(songs.filter(s => carnet.includes(s.id)), 'az');
+}
+
+function toggleCarnet(id, btn) {
+  carnet = carnet.includes(id) ? carnet.filter(c => c !== id) : [...carnet, id];
+  const inCarnet = carnet.includes(id);
+  btn.classList.toggle('active', inCarnet);
+  btn.textContent = inCarnet ? '✓ Carnet' : '+ Carnet';
+  updateCarnet();
+}
+
+function addFavsToCarnet() {
+  carnet = [...new Set([...carnet, ...favorites])];
+  filterMusic();
+}
+
+function clearCarnet() {
+  carnet = [];
+  filterMusic();
+}
+
+// Enregistre le carnet et met à jour la barre du bas
+function updateCarnet() {
+  try { localStorage.setItem('nacao_carnet', JSON.stringify(carnet)); } catch (e) {}
+  const n = carnetSongs().length;
+  document.getElementById('carnet-count').textContent = `${n} chant${n > 1 ? 's' : ''} dans ton carnet`;
+  document.getElementById('carnet-bar').style.display = n ? '' : 'none';
+  const favsLeft = songs.some(s => favorites.includes(s.id) && !carnet.includes(s.id));
+  document.getElementById('carnet-favs').style.display = favsLeft ? '' : 'none';
+}
+
+function sortSongs(list, order) {
+  return [...list].sort((a, b) => order === 'recent'
+    ? b.id - a.id
+    : (a.title || '').localeCompare(b.title || '', 'pt', { sensitivity: 'base' }));
 }
 
 function setGenre(genre, btn) {
@@ -1006,7 +1120,8 @@ function filterMusic() {
       (s.meta || '').toLowerCase().includes(q)
     );
   }
-  renderMusic(filtered);
+  renderMusic(sortSongs(filtered, document.getElementById('sort-select').value));
+  updateCarnet();
 }
 
 function renderMusic(list) {
@@ -1020,6 +1135,7 @@ function renderMusic(list) {
   noRes.style.display = 'none';
   grid.innerHTML = list.map(s => {
     const isFav = favorites.includes(s.id);
+    const inCarnet = carnet.includes(s.id);
     return `
     <div class="music-card" style="cursor:pointer;" onclick="openLyrics(${s.id})">
       <div class="music-card-top">
@@ -1031,6 +1147,7 @@ function renderMusic(list) {
       <div class="music-actions">
         <button class="action-btn" onclick="event.stopPropagation();openLyrics(${s.id})">📜 Paroles</button>
         <button class="action-btn" onclick="event.stopPropagation();downloadPDF(${s.id})">📄 PDF</button>
+        <button class="action-btn carnet-btn ${inCarnet ? 'active' : ''}" onclick="event.stopPropagation();toggleCarnet(${s.id}, this)" title="Ajouter au carnet PDF">${inCarnet ? '✓' : '+'} Carnet</button>
       </div>
     </div>`;
   }).join('');
@@ -1299,103 +1416,185 @@ function closeMenu() {
   document.getElementById('nav-links').classList.remove('open');
 }
 
-function downloadPDF(id) {
-  const song = songs.find(s => s.id === id);
-  if (!song) return;
-  trackEvent('pdf', song.title);
+// ---- PDF ----
+const PDF_BOTTOM = 275;  // bas de la zone de texte, en mm
 
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF();
+// Lignes d'un chant, déjà coupées à la largeur de leur colonne, avec la hauteur que chacune occupe
+function pdfRows(doc, song) {
+  const plain = text => text.replace(/\*\*(.*?)\*\*/g, '$1');
+  const split = (text, width, bold) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(12);
+    return doc.splitTextToSize(plain(text), width);
+  };
+  const pt = markRefrain(song.lyrics);
+  const fr = song.translation ? markRefrain(song.translation) : null;
+  const empty = { text: '', isRefrain: false };
 
+  return Array.from({ length: Math.max(pt.length, fr ? fr.length : 0) }, (_, i) => {
+    const line = pt[i] || empty;
+    const bold = line.text.trim().startsWith('**');
+    const ptLines = split(line.text, fr ? 80 : 170, bold);
+    const frLines = fr ? split((fr[i] || empty).text, 75, false) : null;
+    const step = fr ? 6 : 7;
+    const count = Math.max(ptLines.length, frLines ? frLines.length : 0);
+    return { ptLines, frLines, bold, step, isRefrain: line.isRefrain, height: count * step + (fr ? 2 : 0) };
+  });
+}
 
+function pdfTitleLines(doc, song) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
+  return doc.splitTextToSize(song.title, 170);
+}
+
+// Hauteur totale d'un chant, titre compris
+function pdfSongHeight(doc, song) {
+  return 27 + (pdfTitleLines(doc, song).length - 1) * 9
+    + pdfRows(doc, song).reduce((total, r) => total + r.height, 0);
+}
+
+// Dessine un chant à partir de la hauteur y, en changeant de page si besoin. Renvoie la hauteur atteinte.
+function pdfDrawSong(doc, song, y) {
+  const title = pdfTitleLines(doc, song);
   doc.setTextColor(0, 2, 142);
-  doc.text(song.title, 20, 25);
+  doc.text(title, 20, y, { lineHeightFactor: 1.16 });
+  y += (title.length - 1) * 9;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.setTextColor(100, 100, 100);
   // sous-titre : description et genre, sans « null » ni tiret orphelin quand l'un manque
-  doc.text([song.meta, GENRES[song.genre]?.label].filter(Boolean).join(' — '), 20, 35);
+  doc.text([song.meta, GENRES[song.genre]?.label].filter(Boolean).join(' — '), 20, y + 10);
 
   doc.setDrawColor(240, 192, 64);
   doc.setLineWidth(1);
-  doc.line(20, 40, 190, 40);
+  doc.line(20, y + 15, 190, y + 15);
+  y += 27;
 
-  doc.setFontSize(12);
-  doc.setTextColor(30, 30, 30);
+  pdfRows(doc, song).forEach(row => {
+    if (y + row.height - 2 > PDF_BOTTOM) { doc.addPage(); y = 20; }
+    const top = y - (row.step - 2);
 
-  let y = 52;
-  const pageHeight = 275;
+    if (row.isRefrain) {
+      doc.setDrawColor(240, 192, 64);
+      doc.setLineWidth(1);
+      doc.line(16, top, 16, top + row.height);
+    }
 
-  const drawRefrainBar = (top, bottom) => {
-    doc.setDrawColor(240, 192, 64);
-    doc.setLineWidth(1);
-    doc.line(16, top, 16, bottom);
-  };
+    doc.setFontSize(12);
+    doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
+    doc.setTextColor(30, 30, 30);
+    row.ptLines.forEach((line, j) => doc.text(line, 20, y + j * row.step));
 
-  if (song.translation) {
-    const ptMarked = markRefrain(song.lyrics);
-    const frMarked = markRefrain(song.translation);
-
-    const maxLen = Math.max(ptMarked.length, frMarked.length);
-    Array.from({length: maxLen}, (_, i) => {
-      const ptObj = ptMarked[i] || { text: '', isRefrain: false };
-      const frObj = frMarked[i] || { text: '', isRefrain: false };
-      const ptText = ptObj.text.replace(/\*\*(.*?)\*\*/g, '$1');
-      const frText = frObj.text.replace(/\*\*(.*?)\*\*/g, '$1');
-
-      const colWidth = 80;
-      const ptLines2 = doc.splitTextToSize(ptText, colWidth);
-      const frLines2 = doc.splitTextToSize(frText, colWidth);
-      const maxLines = Math.max(ptLines2.length, frLines2.length);
-
-      if (y + maxLines * 6 > pageHeight) { doc.addPage(); y = 20; }
-
-      if (ptObj.isRefrain) drawRefrainBar(y - 4, y + maxLines * 6 - 2);
-
-      doc.setFont('helvetica', ptObj.text.trim().startsWith('**') ? 'bold' : 'normal');
-      doc.setTextColor(30, 30, 30);
-      ptLines2.forEach((line, j) => {
-        doc.text(line, 20, y + (j * 6));
-      });
-
+    if (row.frLines) {
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 100, 100);
-      frLines2.forEach((line, j) => {
-        doc.text(line, 115, y + (j * 6));
-      });
-
+      row.frLines.forEach((line, j) => doc.text(line, 115, y + j * row.step));
       doc.setDrawColor(220, 220, 220);
       doc.setLineWidth(0.3);
-      doc.line(110, y - 4, 110, y + (maxLines * 6));
+      doc.line(110, top, 110, top + row.height);
+    }
+    y += row.height;
+  });
+  return y;
+}
 
-      y += maxLines * 6 + 2;
-    });
-  } else {
-    markRefrain(song.lyrics).forEach(l => {
-      const text = l.text.replace(/\*\*(.*?)\*\*/g, '$1');
-      doc.setFont('helvetica', l.text.trim().startsWith('**') ? 'bold' : 'normal');
-      doc.setFontSize(12);
-      doc.setTextColor(30, 30, 30);
-      const lines = text.trim() ? doc.splitTextToSize(text, 170) : [''];
-      if (y + lines.length * 7 > pageHeight) { doc.addPage(); y = 20; }
-      if (l.isRefrain) drawRefrainBar(y - 5, y + lines.length * 7 - 5);
-      lines.forEach((line, j) => {
-        if (line) doc.text(line, 20, y + (j * 7));
-      });
-      y += lines.length * 7;
-    });
+// Pied de page sur toutes les pages, puis ouverture dans un nouvel onglet
+function pdfOpen(doc, title) {
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Nação Capoeira – nacao-musique.github.io', 20, 285);
+    if (pages > 1) doc.text(`${i} / ${pages}`, 190, 285, { align: 'right' });
+  }
+  doc.setProperties({ title });
+  window.open(URL.createObjectURL(doc.output('blob')), '_blank');
+}
+
+function downloadPDF(id) {
+  const song = songs.find(s => s.id === id);
+  if (!song) return;
+  trackEvent('pdf', song.title);
+  const doc = new window.jspdf.jsPDF();
+  pdfDrawSong(doc, song, 25);
+  pdfOpen(doc, song.title);
+}
+
+// Carnet : une page de garde avec le sommaire de A à Z, puis les chants.
+// Quand il reste de la place sur une page, on y met le premier chant de la liste qui tient en entier.
+function downloadCarnet() {
+  const list = carnetSongs();
+  if (!list.length) return;
+  if (list.length === 1) { downloadPDF(list[0].id); return; }
+  trackEvent('carnet', 'Carnet personnalisé');
+  const doc = new window.jspdf.jsPDF();
+
+  // bandeau de la page de garde
+  doc.setFillColor(0, 2, 142);
+  doc.rect(0, 0, 210, 58, 'F');
+  doc.setFillColor(240, 192, 64);
+  doc.rect(0, 58, 210, 1.5, 'F');
+  let textX = 20;
+  const logo = document.querySelector('.nav-logo img');
+  if (logo && logo.naturalWidth) {
+    // copie de l'image déjà affichée : jsPDF voudrait la retélécharger, ce que la CSP interdit
+    const canvas = document.createElement('canvas');
+    canvas.width = logo.naturalWidth;
+    canvas.height = logo.naturalHeight;
+    canvas.getContext('2d').drawImage(logo, 0, 0);
+    const width = 34 * logo.naturalWidth / logo.naturalHeight;
+    doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 20, 12, width, 34);
+    textX = 20 + width + 10;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(28);
+  doc.setTextColor(255, 255, 255);
+  doc.text('Carnet de chants', textX, 30);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(12);
+  doc.setTextColor(240, 192, 64);
+  const date = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  doc.text(`Nação Capoeira  ·  ${list.length} chants  ·  ${date}`, textX, 40);
+
+  // place réservée au sommaire : 25 chants sur la page de garde, 31 sur les suivantes
+  const tocSpot = i => (i < 25 ? { page: 1, y: 82 + i * 8 } : { page: 2 + Math.floor((i - 25) / 31), y: 30 + ((i - 25) % 31) * 8 });
+  const tocPages = tocSpot(list.length - 1).page;
+  for (let i = 1; i < tocPages; i++) doc.addPage();
+
+  // les chants
+  const startPages = {};
+  const waiting = [...list];
+  let y = PDF_BOTTOM;
+  while (waiting.length) {
+    const fits = waiting.findIndex(song => y + 12 + pdfSongHeight(doc, song) <= PDF_BOTTOM);
+    if (fits >= 0) y += 12;
+    else { doc.addPage(); y = 25; }
+    const [song] = waiting.splice(Math.max(fits, 0), 1);
+    startPages[song.id] = doc.getNumberOfPages();
+    y = pdfDrawSong(doc, song, y);
   }
 
-  doc.setFontSize(9);
-  doc.setTextColor(150, 150, 150);
-  doc.text('Nação Capoeira – nacao-musique.github.io', 20, 285);
+  // le sommaire, maintenant que les numéros de page sont connus
+  list.forEach((song, i) => {
+    const spot = tocSpot(i);
+    doc.setPage(spot.page);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(12);
+    doc.setTextColor(30, 30, 30);
+    doc.text(doc.splitTextToSize(song.title, 150)[0], 20, spot.y);
+    doc.setTextColor(0, 2, 142);
+    doc.text(String(startPages[song.id]), 190, spot.y, { align: 'right' });
+    doc.setDrawColor(230, 230, 230);
+    doc.setLineWidth(0.2);
+    doc.line(20, spot.y + 2.5, 190, spot.y + 2.5);
+    doc.link(20, spot.y - 5, 170, 8, { pageNumber: startPages[song.id] });
+  });
 
-  const pdfBlob = doc.output('blob');
-  const pdfUrl = URL.createObjectURL(pdfBlob);
-  window.open(pdfUrl, '_blank');
+  pdfOpen(doc, 'Carnet de chants – Nação Capoeira');
 }
 
 // ---- ACCUEIL ----

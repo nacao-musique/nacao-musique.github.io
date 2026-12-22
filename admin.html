@@ -1226,12 +1226,13 @@
     const pages = hits.filter(h => !h.event);
     const events = hits.filter(h => h.event);
     const sum = list => list.reduce((t, h) => t + (h.count || 0), 0);
-    // événements nommés "type/nom" par le site : paroles/…, pdf/…, cours/…, fiche/…
+    // événements nommés "type/nom" par le site : paroles/…, pdf/…, carnet/…, cours/…, fiche/…
     const ofType = type => events
       .filter(h => (h.path || '').startsWith(type + '/'))
       .map(h => ({ name: h.title || h.path.slice(type.length + 1), count: h.count || 0 }))
       .sort((a, b) => b.count - a.count);
-    const paroles = ofType('paroles'), cours = ofType('cours'), pdf = ofType('pdf'), fiche = ofType('fiche');
+    const paroles = ofType('paroles'), cours = ofType('cours'), pdf = ofType('pdf'), carnets = ofType('carnet'), fiche = ofType('fiche');
+    const countOf = list => list.reduce((t, x) => t + x.count, 0);
     const total = sum(pages);
 
     // visites par jour, puis regroupées par semaine ou par mois sur les longues périodes
@@ -1270,9 +1271,12 @@
     return `
       <div class="stats-tiles">
         ${tile('Visites', total, 'pages vues sur la période', true)}
-        ${tile('Paroles ouvertes', paroles.reduce((t, x) => t + x.count, 0))}
-        ${tile('Vidéos de cours lancées', cours.reduce((t, x) => t + x.count, 0))}
-        ${tile('PDF téléchargés', pdf.reduce((t, x) => t + x.count, 0), fiche.length ? fiche.reduce((t, x) => t + x.count, 0) + ' fiche(s) du mois ouverte(s)' : '')}
+        ${tile('Paroles ouvertes', countOf(paroles))}
+        ${tile('Vidéos de cours lancées', countOf(cours))}
+        ${tile('PDF téléchargés', countOf(pdf) + countOf(carnets), [
+          countOf(carnets) ? `dont ${countOf(carnets)} carnet(s) personnalisé(s)` : '',
+          countOf(fiche) ? `+ ${countOf(fiche)} fiche(s) du mois ouverte(s)` : '',
+        ].filter(Boolean).join('<br>'))}
       </div>
       ${card('Visites par ' + unit, 'Survole une colonne pour voir le détail.', columnChart(buckets, unit))}
       <div class="stats-grid2">
