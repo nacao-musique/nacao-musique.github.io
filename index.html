@@ -1532,14 +1532,19 @@ function downloadPDF(id) {
 // - carnet à plier : deux petites pages par feuille A4 horizontale, imprimée en recto seul. La page impaire est
 //   à droite : feuille pliée en deux, pli à gauche, elle se retrouve devant et la suivante derrière.
 // Mesures d'une petite page, en mm (bottom : dernière ligne de texte possible)
-const CARNET = { width: 148.5, left: 12, right: 136.5, top: 15, bottom: 197, frLeft: 76, row: 4.5, gap: 2.5, tocRows: 26 };
+const CARNET = {
+  width: 148.5, left: 13, right: 135.5, top: 19, bottom: 194, tocRows: 21,
+  size: 11, row: 5.8, gap: 4.6,          // paroles : taille du texte, hauteur de ligne, espace entre deux couplets
+  frLeft: 84, frSize: 8.5, frRow: 4,     // traduction : plus petite et en italique, pour laisser la vedette aux paroles
+  songGap: 20,                           // espace entre deux chants sur la même page
+};
 
 // Coupe un texte à la largeur voulue en gardant le **gras**. Renvoie des lignes de morceaux { text, bold, x }.
-function carnetWrap(doc, text, width) {
-  doc.setFontSize(9.5 * doc.zoom);
+function carnetWrap(doc, text, width, size, style) {
+  doc.setFontSize(size * doc.zoom);
   // lettre par lettre : jsPDF mesure avec un crénage (« Ve », « Ta ») qu'il ne dessine pas
   const measure = (word, bold) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFont('helvetica', bold ? 'bold' : style);
     return [...word].reduce((w, c) => w + doc.getTextWidth(c), 0);
   };
   const lines = [[]];
@@ -1559,21 +1564,24 @@ function carnetWrap(doc, text, width) {
   return lines;
 }
 
-// Couplets d'un chant (séparés par les lignes vides), chacun avec ses lignes prêtes à dessiner
+// Couplets d'un chant (séparés par les lignes vides des paroles), chacun avec ses lignes prêtes à dessiner.
+// Si la traduction est décalée et occupe cette ligne vide, on la garde : le couplet suivant commence avec elle.
 function carnetVerses(doc, song) {
   const pt = markRefrain(song.lyrics);
   const fr = song.translation ? markRefrain(song.translation) : [];
   const empty = { text: '', isRefrain: false };
-  const verses = [[]];
+  const verses = [{ rows: [], gap: 0 }];
   for (let i = 0; i < Math.max(pt.length, fr.length); i++) {
     const p = pt[i] || empty, f = fr[i] || empty;
-    if (!p.text.trim() && !f.text.trim()) { verses.push([]); continue; }
-    const ptLines = carnetWrap(doc, p.text, (fr.length ? CARNET.frLeft - 4 : CARNET.right) - CARNET.left);
-    const frLines = carnetWrap(doc, f.text, CARNET.right - CARNET.frLeft);
-    verses[verses.length - 1].push({ ptLines, frLines, isRefrain: p.isRefrain, height: Math.max(ptLines.length, frLines.length) * CARNET.row });
+    if (!p.text.trim()) verses.push({ rows: [], gap: f.text.trim() ? 0 : CARNET.gap });
+    if (!p.text.trim() && !f.text.trim()) continue;
+    const ptLines = carnetWrap(doc, p.text, (fr.length ? CARNET.frLeft - 5 : CARNET.right) - CARNET.left, CARNET.size, 'normal');
+    const frLines = carnetWrap(doc, f.text.replace(/\*\*/g, ''), CARNET.right - CARNET.frLeft, CARNET.frSize, 'italic');
+    const height = Math.max(ptLines.length * CARNET.row, (frLines.length - 1) * CARNET.frRow + CARNET.row);
+    verses[verses.length - 1].rows.push({ ptLines, frLines, isRefrain: p.isRefrain, height });
   }
-  return verses.filter(rows => rows.length)
-    .map(rows => ({ rows, height: rows.reduce((total, r) => total + r.height, 0) }));
+  return verses.filter(v => v.rows.length)
+    .map((v, i) => ({ ...v, gap: i ? v.gap : 0, height: v.rows.reduce((total, r) => total + r.height, 0) }));
 }
 
 function buildCarnet(list, folded) {
@@ -1647,18 +1655,18 @@ function buildCarnet(list, folded) {
   const startPages = list.map(song => {
     const verses = carnetVerses(doc, song);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13 * doc.zoom);
-    const title = doc.splitTextToSize(song.title, 88);
-    const ruleY = (title.length - 1) * 5.5 + 2.8;
-    const height = ruleY + 6.2 + verses.reduce((t, v) => t + v.height + CARNET.gap, 0) - CARNET.gap - CARNET.row;
+    doc.setFontSize(16 * doc.zoom);
+    const title = doc.splitTextToSize(song.title, 95);
+    const ruleY = (title.length - 1) * 6.8 + 3.6;
+    const height = ruleY + 10 + verses.reduce((t, v) => t + v.gap + v.height, 0) - CARNET.row;
     // un chant partage la page du précédent s'il tient en entier dans la place restante
-    y = y + 13 + height <= CARNET.bottom ? y + 13 : newPage();
+    y = y + CARNET.songGap + height <= CARNET.bottom ? y + CARNET.songGap : newPage();
     const start = page;
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13 * doc.zoom);
+    doc.setFontSize(16 * doc.zoom);
     doc.setTextColor(0, 2, 142);
-    title.forEach((line, i) => doc.text(line, ox + CARNET.left, y + i * 5.5));
+    title.forEach((line, i) => doc.text(line, ox + CARNET.left, y + i * 6.8));
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8 * doc.zoom);
     doc.setTextColor(110, 110, 110);
@@ -1666,50 +1674,50 @@ function buildCarnet(list, folded) {
     doc.setDrawColor(240, 192, 64);
     doc.setLineWidth(0.7);
     doc.line(ox + CARNET.left, y + ruleY, ox + CARNET.right, y + ruleY);
-    y += ruleY + 6.2;
+    y += ruleY + 10;
 
     verses.forEach(verse => {
+      y += verse.gap;
       // on évite de couper un couplet en deux, sauf s'il est très long
       if (verse.height < 80 && y + verse.height - CARNET.row > CARNET.bottom) y = newPage();
       verse.rows.forEach(row => {
         if (y + row.height - CARNET.row > CARNET.bottom) y = newPage();
-        const put = (lines, x, gray) => {
-          doc.setFontSize(9.5 * doc.zoom);
+        const put = (lines, x, size, step, style, gray) => {
+          doc.setFontSize(size * doc.zoom);
           doc.setTextColor(gray, gray, gray);
           lines.forEach((line, i) => line.forEach(part => {
-            doc.setFont('helvetica', part.bold ? 'bold' : 'normal');
-            doc.text(part.text, ox + x + part.x, y + i * CARNET.row);
+            doc.setFont('helvetica', part.bold ? 'bold' : style);
+            doc.text(part.text, ox + x + part.x, y + i * step);
           }));
         };
-        put(row.ptLines, CARNET.left, 0);
-        put(row.frLines, CARNET.frLeft, 95);
+        put(row.ptLines, CARNET.left, CARNET.size, CARNET.row, 'normal', 0);
+        put(row.frLines, CARNET.frLeft, CARNET.frSize, CARNET.frRow, 'italic', 120);
         if (row.isRefrain) {
           doc.setDrawColor(240, 192, 64);
           doc.setLineWidth(0.8);
-          doc.line(ox + CARNET.left - 3, y - 3.4, ox + CARNET.left - 3, y - 3.4 + row.height);
+          doc.line(ox + CARNET.left - 3.5, y - 4.4, ox + CARNET.left - 3.5, y - 4.4 + row.height);
         }
         y += row.height;
       });
-      y += CARNET.gap;
     });
-    y -= CARNET.gap + CARNET.row;
+    y -= CARNET.row;
     return start;
   });
 
   // le sommaire
   list.forEach((song, i) => {
-    const line = i % CARNET.tocRows, lineY = 34 + line * 6.2;
+    const line = i % CARNET.tocRows, lineY = 40 + line * 7.6;
     goTo(tocStart + Math.floor(i / CARNET.tocRows));
     if (line === 0) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(15 * doc.zoom);
       doc.setTextColor(0, 2, 142);
-      doc.text('Sommaire', ox + CARNET.left, 21);
+      doc.text('Sommaire', ox + CARNET.left, 24);
     }
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10 * doc.zoom);
+    doc.setFontSize(11 * doc.zoom);
     doc.setTextColor(0, 0, 0);
-    const name = doc.splitTextToSize(song.title, 108)[0];
+    const name = doc.splitTextToSize(song.title, 105)[0];
     doc.text(name, ox + CARNET.left, lineY);
     doc.text(String(startPages[i]), ox + CARNET.right, lineY, { align: 'right' });
     doc.setDrawColor(170, 170, 170);
