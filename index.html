@@ -542,16 +542,18 @@
     bottom: 1rem;
     z-index: 50;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1.25rem;
+    gap: 0.6rem 1rem;
     margin-top: 1.5rem;
-    padding: 0.75rem 0.75rem 0.75rem 1.5rem;
+    padding: 0.75rem 1rem 0.75rem 1.5rem;
     background: var(--blue);
     color: var(--white);
     border-radius: var(--radius);
     box-shadow: 0 8px 28px rgba(0,2,142,0.35);
   }
   .carnet-bar span { flex: 1; font-weight: 600; }
+  .carnet-bar p { flex-basis: 100%; font-size: 0.78rem; color: rgba(255,255,255,0.75); }
   .carnet-bar .link-btn { color: rgba(255,255,255,0.8); font-size: 0.85rem; }
   .carnet-bar .btn-primary { padding: 0.65rem 1.25rem; font-size: 0.85rem; }
 
@@ -729,8 +731,9 @@
   .section { padding: 2rem 1rem; }
   .videos-base-grid { grid-template-columns: 1fr; }
   .home-grid { grid-template-columns: 1fr; }
-  .carnet-bar { gap: 0.9rem; padding-left: 1rem; font-size: 0.9rem; }
-  .carnet-bar .btn-primary { padding: 0.65rem 0.9rem; letter-spacing: 0; }
+  .carnet-bar { padding-left: 1rem; font-size: 0.9rem; }
+  .carnet-bar span { flex-basis: 60%; }
+  .carnet-bar .btn-primary { flex: 1; padding: 0.65rem 0.5rem; letter-spacing: 0; }
   .hero.has-photos .hero-slides::after { background: rgba(0,2,142,0.84); }
   .hero { padding-bottom: 3rem; }
   .hero-caption { left: 0; right: 0; bottom: 2.1rem; text-align: center; }
@@ -917,7 +920,7 @@
 
     <div class="library-tools">
       <div>
-        Fais ton carnet : appuie sur « + Carnet » sur les chants que tu veux, et télécharge-les en un seul PDF.
+        Fais ton carnet : appuie sur « + Carnet » sur les chants que tu veux, et télécharge-les en PDF normal ou en petit carnet à plier.
         <button class="link-btn" id="carnet-favs" style="display:none;" onclick="addFavsToCarnet()">Ajouter mes favoris ❤</button>
       </div>
       <label>Trier <select id="sort-select" onchange="filterMusic()">
@@ -932,7 +935,9 @@
     <div class="carnet-bar" id="carnet-bar" style="display:none;">
       <span id="carnet-count"></span>
       <button class="link-btn" onclick="clearCarnet()">Vider</button>
-      <button class="btn-primary" onclick="downloadCarnet()">Créer mon PDF</button>
+      <button class="btn-primary" onclick="downloadCarnet(false)">PDF normal</button>
+      <button class="btn-primary" onclick="downloadCarnet(true)">Carnet à plier</button>
+      <p>Carnet : imprime en recto seul, plie chaque feuille en deux avec la couverture devant, puis agrafe à gauche.</p>
     </div>
   </div>
 </div>
@@ -1521,14 +1526,17 @@ function downloadPDF(id) {
   pdfOpen(doc, song.title);
 }
 
-// Carnet : des feuilles A4 horizontales avec deux petites pages côte à côte, dans l'ordre de lecture.
-// Couverture, sommaire, puis les chants de A à Z. Fond blanc et peu de couleur, pour économiser l'encre.
+// PDF de plusieurs chants : couverture, sommaire, puis les chants de A à Z.
+// Fond blanc et peu de couleur, pour économiser l'encre. Deux versions de la même mise en page :
+// - PDF normal : une page par feuille A4 verticale (petite page agrandie, d'où doc.zoom) ;
+// - carnet à plier : deux petites pages par feuille A4 horizontale, imprimée en recto seul. La page impaire est
+//   à droite : feuille pliée en deux, pli à gauche, elle se retrouve devant et la suivante derrière.
 // Mesures d'une petite page, en mm (bottom : dernière ligne de texte possible)
 const CARNET = { width: 148.5, left: 12, right: 136.5, top: 15, bottom: 197, frLeft: 76, row: 4.5, gap: 2.5, tocRows: 26 };
 
 // Coupe un texte à la largeur voulue en gardant le **gras**. Renvoie des lignes de morceaux { text, bold, x }.
 function carnetWrap(doc, text, width) {
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.5 * doc.zoom);
   // lettre par lettre : jsPDF mesure avec un crénage (« Ve », « Ta ») qu'il ne dessine pas
   const measure = (word, bold) => {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
@@ -1568,22 +1576,34 @@ function carnetVerses(doc, song) {
     .map(rows => ({ rows, height: rows.reduce((total, r) => total + r.height, 0) }));
 }
 
-function buildCarnet(list) {
-  const doc = new window.jspdf.jsPDF({ orientation: 'landscape' });
-  let page = 0;  // numéro de la petite page
+function buildCarnet(list, folded) {
+  const zoom = folded ? 1 : Math.SQRT2;  // une page A5 agrandie de racine de 2 donne une page A4
+  const doc = folded
+    ? new window.jspdf.jsPDF({ orientation: 'landscape' })
+    : new window.jspdf.jsPDF({ unit: 72 / 25.4 * zoom, format: [CARNET.width, 210] });
+  doc.zoom = zoom;
+  if (folded) doc.viewerPreferences({ Duplex: 'Simplex' });
+  let page = 0;  // numéro de la page
   let ox = 0;    // son bord gauche sur la feuille
-  const goTo = n => { page = n; ox = n % 2 ? 0 : CARNET.width; doc.setPage(Math.ceil(n / 2)); };
+  const sheetOf = n => (folded ? Math.ceil(n / 2) : n);
+  const goTo = n => {
+    page = n;
+    // carnet : pages impaires à droite, avec 2,5 mm de plus du côté du pli pour les agrafes
+    if (folded) ox = n === 1 ? CARNET.width : n % 2 ? CARNET.width + 2.5 : -2.5;
+    doc.setPage(sheetOf(n));
+  };
   const newPage = () => {
-    if (page && page % 2 === 0) {
-      doc.addPage();
+    if (page && sheetOf(page + 1) > sheetOf(page)) doc.addPage();
+    goTo(page + 1);
+    if (folded && page % 2) {
+      // repère de pliage
       doc.setDrawColor(225, 225, 225);
       doc.setLineWidth(0.1);
-      doc.line(CARNET.width, 8, CARNET.width, 202);
+      doc.line(CARNET.width, 0, CARNET.width, 210);
     }
-    goTo(page + 1);
     if (page > 1) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
+      doc.setFontSize(8.5 * doc.zoom);
       doc.setTextColor(90, 90, 90);
       doc.text(String(page), ox + CARNET.width / 2, 204, { align: 'center' });
     }
@@ -1592,7 +1612,7 @@ function buildCarnet(list) {
 
   // couverture
   newPage();
-  const center = CARNET.width / 2;
+  const center = ox + CARNET.width / 2;
   const logo = document.querySelector('.nav-logo img');
   if (logo && logo.naturalWidth) {
     // copie de l'image déjà affichée : jsPDF voudrait la retélécharger, ce que la CSP interdit
@@ -1604,17 +1624,17 @@ function buildCarnet(list) {
     doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', center - width / 2, 48, width, 48);
   }
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(24);
+  doc.setFontSize(24 * doc.zoom);
   doc.setTextColor(0, 2, 142);
   doc.text('Carnet de chants', center, 118, { align: 'center' });
   doc.setDrawColor(240, 192, 64);
   doc.setLineWidth(0.8);
   doc.line(center - 18, 124, center + 18, 124);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
+  doc.setFontSize(11 * doc.zoom);
   doc.setTextColor(60, 60, 60);
   doc.text('Nação Capoeira', center, 133, { align: 'center' });
-  doc.setFontSize(8);
+  doc.setFontSize(8 * doc.zoom);
   doc.setTextColor(120, 120, 120);
   doc.text('nacao-musique.github.io', center, 194, { align: 'center' });
 
@@ -1627,7 +1647,7 @@ function buildCarnet(list) {
   const startPages = list.map(song => {
     const verses = carnetVerses(doc, song);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
+    doc.setFontSize(13 * doc.zoom);
     const title = doc.splitTextToSize(song.title, 88);
     const ruleY = (title.length - 1) * 5.5 + 2.8;
     const height = ruleY + 6.2 + verses.reduce((t, v) => t + v.height + CARNET.gap, 0) - CARNET.gap - CARNET.row;
@@ -1636,11 +1656,11 @@ function buildCarnet(list) {
     const start = page;
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
+    doc.setFontSize(13 * doc.zoom);
     doc.setTextColor(0, 2, 142);
     title.forEach((line, i) => doc.text(line, ox + CARNET.left, y + i * 5.5));
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+    doc.setFontSize(8 * doc.zoom);
     doc.setTextColor(110, 110, 110);
     doc.text([song.meta, GENRES[song.genre]?.label].filter(Boolean).join(' — '), ox + CARNET.right, y, { align: 'right' });
     doc.setDrawColor(240, 192, 64);
@@ -1654,7 +1674,7 @@ function buildCarnet(list) {
       verse.rows.forEach(row => {
         if (y + row.height - CARNET.row > CARNET.bottom) y = newPage();
         const put = (lines, x, gray) => {
-          doc.setFontSize(9.5);
+          doc.setFontSize(9.5 * doc.zoom);
           doc.setTextColor(gray, gray, gray);
           lines.forEach((line, i) => line.forEach(part => {
             doc.setFont('helvetica', part.bold ? 'bold' : 'normal');
@@ -1682,12 +1702,12 @@ function buildCarnet(list) {
     goTo(tocStart + Math.floor(i / CARNET.tocRows));
     if (line === 0) {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(15);
+      doc.setFontSize(15 * doc.zoom);
       doc.setTextColor(0, 2, 142);
       doc.text('Sommaire', ox + CARNET.left, 21);
     }
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(10 * doc.zoom);
     doc.setTextColor(0, 0, 0);
     const name = doc.splitTextToSize(song.title, 108)[0];
     doc.text(name, ox + CARNET.left, lineY);
@@ -1697,17 +1717,17 @@ function buildCarnet(list) {
     doc.setLineDashPattern([0.3, 1.2], 0);
     doc.line(ox + CARNET.left + doc.getTextWidth(name) + 2, lineY, ox + CARNET.right - 7, lineY);
     doc.setLineDashPattern([], 0);
-    doc.link(ox + CARNET.left, lineY - 4, CARNET.right - CARNET.left, 6, { pageNumber: Math.ceil(startPages[i] / 2) });
+    doc.link(ox + CARNET.left, lineY - 4, CARNET.right - CARNET.left, 6, { pageNumber: sheetOf(startPages[i]) });
   });
   return doc;
 }
 
-function downloadCarnet() {
+function downloadCarnet(folded) {
   const list = carnetSongs();
   if (!list.length) return;
-  if (list.length === 1) { downloadPDF(list[0].id); return; }
-  trackEvent('carnet', 'Carnet personnalisé');
-  pdfOpen(buildCarnet(list), 'Carnet de chants – Nação Capoeira');
+  if (list.length === 1 && !folded) { downloadPDF(list[0].id); return; }
+  trackEvent('carnet', folded ? 'Carnet à plier' : 'PDF normal');
+  pdfOpen(buildCarnet(list, folded), 'Carnet de chants – Nação Capoeira');
 }
 
 // ---- ACCUEIL ----
