@@ -1422,114 +1422,10 @@ function closeMenu() {
 }
 
 // ---- PDF ----
-const PDF_BOTTOM = 275;  // bas de la zone de texte, en mm
-
-// Lignes d'un chant, déjà coupées à la largeur de leur colonne, avec la hauteur que chacune occupe
-function pdfRows(doc, song) {
-  const plain = text => text.replace(/\*\*(.*?)\*\*/g, '$1');
-  const split = (text, width, bold) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
-    doc.setFontSize(12);
-    return doc.splitTextToSize(plain(text), width);
-  };
-  const pt = markRefrain(song.lyrics);
-  const fr = song.translation ? markRefrain(song.translation) : null;
-  const empty = { text: '', isRefrain: false };
-
-  return Array.from({ length: Math.max(pt.length, fr ? fr.length : 0) }, (_, i) => {
-    const line = pt[i] || empty;
-    const bold = line.text.trim().startsWith('**');
-    const ptLines = split(line.text, fr ? 80 : 170, bold);
-    const frLines = fr ? split((fr[i] || empty).text, 75, false) : null;
-    const step = fr ? 6 : 7;
-    const count = Math.max(ptLines.length, frLines ? frLines.length : 0);
-    return { ptLines, frLines, bold, step, isRefrain: line.isRefrain, height: count * step + (fr ? 2 : 0) };
-  });
-}
-
-function pdfTitleLines(doc, song) {
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  return doc.splitTextToSize(song.title, 170);
-}
-
-// Dessine un chant à partir de la hauteur y, en changeant de page si besoin. Renvoie la hauteur atteinte.
-function pdfDrawSong(doc, song, y) {
-  const title = pdfTitleLines(doc, song);
-  doc.setTextColor(0, 2, 142);
-  doc.text(title, 20, y, { lineHeightFactor: 1.16 });
-  y += (title.length - 1) * 9;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(100, 100, 100);
-  // sous-titre : description et genre, sans « null » ni tiret orphelin quand l'un manque
-  doc.text([song.meta, GENRES[song.genre]?.label].filter(Boolean).join(' — '), 20, y + 10);
-
-  doc.setDrawColor(240, 192, 64);
-  doc.setLineWidth(1);
-  doc.line(20, y + 15, 190, y + 15);
-  y += 27;
-
-  pdfRows(doc, song).forEach(row => {
-    if (y + row.height - 2 > PDF_BOTTOM) { doc.addPage(); y = 20; }
-    const top = y - (row.step - 2);
-
-    if (row.isRefrain) {
-      doc.setDrawColor(240, 192, 64);
-      doc.setLineWidth(1);
-      doc.line(16, top, 16, top + row.height);
-    }
-
-    doc.setFontSize(12);
-    doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
-    doc.setTextColor(30, 30, 30);
-    row.ptLines.forEach((line, j) => doc.text(line, 20, y + j * row.step));
-
-    if (row.frLines) {
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 100, 100);
-      row.frLines.forEach((line, j) => doc.text(line, 115, y + j * row.step));
-      doc.setDrawColor(220, 220, 220);
-      doc.setLineWidth(0.3);
-      doc.line(110, top, 110, top + row.height);
-    }
-    y += row.height;
-  });
-  return y;
-}
-
-function pdfFooter(doc) {
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(150, 150, 150);
-    doc.text('Nação Capoeira – nacao-musique.github.io', 20, 285);
-    if (pages > 1) doc.text(`${i} / ${pages}`, 190, 285, { align: 'right' });
-  }
-}
-
-function pdfOpen(doc, title) {
-  doc.setProperties({ title });
-  window.open(URL.createObjectURL(doc.output('blob')), '_blank');
-}
-
-function downloadPDF(id) {
-  const song = songs.find(s => s.id === id);
-  if (!song) return;
-  trackEvent('pdf', song.title);
-  const doc = new window.jspdf.jsPDF();
-  pdfDrawSong(doc, song, 25);
-  pdfFooter(doc);
-  pdfOpen(doc, song.title);
-}
-
-// PDF de plusieurs chants : couverture, puis les chants de A à Z.
-// Fond blanc et peu de couleur, pour économiser l'encre. Deux versions de la même mise en page :
-// - PDF normal : une page par feuille A4 verticale (petite page agrandie, d'où doc.zoom) ;
-// - carnet à plier : deux petites pages par feuille A4 horizontale, imprimée en recto seul. La page impaire est
+// Fond blanc et peu de couleur, pour économiser l'encre. Trois versions de la même mise en page :
+// - « seul » : un chant, sur une feuille A4 verticale (petite page agrandie, d'où doc.zoom) ;
+// - « normal » : une couverture, puis les chants de A à Z, une page par feuille A4 verticale ;
+// - « carnet » à plier : deux petites pages par feuille A4 horizontale, imprimée en recto seul. La page impaire est
 //   à droite : feuille pliée en deux, pli à gauche, elle se retrouve devant et la suivante derrière.
 //   La première feuille porte la couverture et la 4e de couverture : les autres, pliées, se glissent dedans.
 // Mesures d'une petite page, en mm (bottom : dernière ligne de texte possible)
@@ -1539,6 +1435,16 @@ const CARNET = {
   frLeft: 84, frSize: 8.5, frRow: 4,     // traduction : plus petite et en italique, pour laisser la vedette aux paroles
   songGap: 20,                           // espace entre deux chants sur la même page
 };
+
+// Tailles de texte d'un chant. À chaque cran, on serre un peu plus les lignes et on réduit un peu le texte,
+// jusqu'à ce qu'un chant trop long tienne sur une page.
+function carnetSizes(step) {
+  const text = 1 - step * 0.015, spacing = text * Math.max(0.8, 1 - step * 0.03);
+  return {
+    size: CARNET.size * text, row: CARNET.row * spacing, gap: CARNET.gap * spacing,
+    frSize: CARNET.frSize * Math.max(text, 0.75), frRow: CARNET.frRow * spacing,
+  };
+}
 
 // Coupe un texte à la largeur voulue en gardant le **gras**. Renvoie des lignes de morceaux { text, bold, x }.
 function carnetWrap(doc, text, width, size, style) {
@@ -1567,25 +1473,26 @@ function carnetWrap(doc, text, width, size, style) {
 
 // Couplets d'un chant (séparés par les lignes vides des paroles), chacun avec ses lignes prêtes à dessiner.
 // Si la traduction est décalée et occupe cette ligne vide, on la garde : le couplet suivant commence avec elle.
-function carnetVerses(doc, song) {
+function carnetVerses(doc, song, sizes) {
   const pt = markRefrain(song.lyrics);
   const fr = song.translation ? markRefrain(song.translation) : [];
   const empty = { text: '', isRefrain: false };
   const verses = [{ rows: [], gap: 0 }];
   for (let i = 0; i < Math.max(pt.length, fr.length); i++) {
     const p = pt[i] || empty, f = fr[i] || empty;
-    if (!p.text.trim()) verses.push({ rows: [], gap: f.text.trim() ? 0 : CARNET.gap });
+    if (!p.text.trim()) verses.push({ rows: [], gap: f.text.trim() ? 0 : sizes.gap });
     if (!p.text.trim() && !f.text.trim()) continue;
-    const ptLines = carnetWrap(doc, p.text, (fr.length ? CARNET.frLeft - 5 : CARNET.right) - CARNET.left, CARNET.size, 'normal');
-    const frLines = carnetWrap(doc, f.text.replace(/\*\*/g, ''), CARNET.right - CARNET.frLeft, CARNET.frSize, 'italic');
-    const height = Math.max(ptLines.length * CARNET.row, (frLines.length - 1) * CARNET.frRow + CARNET.row);
+    const ptLines = carnetWrap(doc, p.text, (fr.length ? CARNET.frLeft - 5 : CARNET.right) - CARNET.left, sizes.size, 'normal');
+    const frLines = carnetWrap(doc, f.text.replace(/\*\*/g, ''), CARNET.right - CARNET.frLeft, sizes.frSize, 'italic');
+    const height = Math.max(ptLines.length * sizes.row, (frLines.length - 1) * sizes.frRow + sizes.row);
     verses[verses.length - 1].rows.push({ ptLines, frLines, isRefrain: p.isRefrain, height });
   }
   return verses.filter(v => v.rows.length)
     .map((v, i) => ({ ...v, gap: i ? v.gap : 0, height: v.rows.reduce((total, r) => total + r.height, 0) }));
 }
 
-function buildCarnet(list, folded) {
+function buildPdf(list, version) {
+  const folded = version === 'carnet';
   const zoom = folded ? 1 : Math.SQRT2;  // une page A5 agrandie de racine de 2 donne une page A4
   const doc = folded
     ? new window.jspdf.jsPDF({ orientation: 'landscape' })
@@ -1610,7 +1517,7 @@ function buildCarnet(list, folded) {
       doc.setLineWidth(0.1);
       doc.line(CARNET.width, 0, CARNET.width, 210);
     }
-    const number = page - (folded ? 2 : 1);  // on compte à partir du premier chant, sans la couverture
+    const number = version === 'seul' ? 0 : page - (folded ? 2 : 1);  // on compte à partir du premier chant, sans la couverture
     if (number > 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5 * doc.zoom);
@@ -1620,62 +1527,70 @@ function buildCarnet(list, folded) {
     return CARNET.top;
   };
 
-  // couverture
-  newPage();
-  const center = ox + CARNET.width / 2;
-  const logo = document.querySelector('.nav-logo img');
-  if (logo && logo.naturalWidth) {
-    // copie de l'image déjà affichée : jsPDF voudrait la retélécharger, ce que la CSP interdit
-    const canvas = document.createElement('canvas');
-    canvas.width = logo.naturalWidth;
-    canvas.height = logo.naturalHeight;
-    canvas.getContext('2d').drawImage(logo, 0, 0);
-    const width = 48 * logo.naturalWidth / logo.naturalHeight;
-    doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', center - width / 2, 48, width, 48);
-  }
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(24 * doc.zoom);
-  doc.setTextColor(0, 2, 142);
-  doc.text('Carnet de chants', center, 118, { align: 'center' });
-  doc.setDrawColor(240, 192, 64);
-  doc.setLineWidth(0.8);
-  doc.line(center - 18, 124, center + 18, 124);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11 * doc.zoom);
-  doc.setTextColor(60, 60, 60);
-  doc.text('Nação Capoeira', center, 133, { align: 'center' });
-  doc.setFontSize(8 * doc.zoom);
-  doc.setTextColor(120, 120, 120);
-  doc.text('nacao-musique.github.io', center, 194, { align: 'center' });
-
-  // 4e de couverture
-  if (folded) {
+  // couverture, et 4e de couverture pour le carnet
+  const drawCover = () => {
     newPage();
-    const middle = ox + CARNET.width / 2;
+    const center = ox + CARNET.width / 2;
+    const logo = document.querySelector('.nav-logo img');
+    if (logo && logo.naturalWidth) {
+      // copie de l'image déjà affichée : jsPDF voudrait la retélécharger, ce que la CSP interdit
+      const canvas = document.createElement('canvas');
+      canvas.width = logo.naturalWidth;
+      canvas.height = logo.naturalHeight;
+      canvas.getContext('2d').drawImage(logo, 0, 0);
+      const width = 48 * logo.naturalWidth / logo.naturalHeight;
+      doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', center - width / 2, 48, width, 48);
+    }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(24 * doc.zoom);
     doc.setTextColor(0, 2, 142);
-    doc.text('Axé !', middle, 96, { align: 'center' });
+    doc.text('Carnet de chants', center, 118, { align: 'center' });
     doc.setDrawColor(240, 192, 64);
     doc.setLineWidth(0.8);
-    doc.line(middle - 18, 102, middle + 18, 102);
+    doc.line(center - 18, 124, center + 18, 124);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10 * doc.zoom);
+    doc.setFontSize(11 * doc.zoom);
     doc.setTextColor(60, 60, 60);
-    doc.text('Les vidéos, les traductions et tous les chants sur', middle, 114, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text('nacao-musique.github.io', middle, 120.5, { align: 'center' });
-  }
+    doc.text('Nação Capoeira', center, 133, { align: 'center' });
+    doc.setFontSize(8 * doc.zoom);
+    doc.setTextColor(120, 120, 120);
+    doc.text('nacao-musique.github.io', center, 194, { align: 'center' });
+
+    // 4e de couverture
+    if (folded) {
+      newPage();
+      const middle = ox + CARNET.width / 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(24 * doc.zoom);
+      doc.setTextColor(0, 2, 142);
+      doc.text('Axé !', middle, 96, { align: 'center' });
+      doc.setDrawColor(240, 192, 64);
+      doc.setLineWidth(0.8);
+      doc.line(middle - 18, 102, middle + 18, 102);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10 * doc.zoom);
+      doc.setTextColor(60, 60, 60);
+      doc.text('Les vidéos, les traductions et tous les chants sur', middle, 114, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      doc.text('nacao-musique.github.io', middle, 120.5, { align: 'center' });
+    }
+  };
+  if (version !== 'seul') drawCover();
 
   // les chants
   let y = Infinity;  // dernière ligne écrite
   list.forEach(song => {
-    const verses = carnetVerses(doc, song);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16 * doc.zoom);
     const title = doc.splitTextToSize(song.title, 95);
     const ruleY = (title.length - 1) * 6.8 + 3.6;
-    const height = ruleY + 10 + verses.reduce((t, v) => t + v.gap + v.height, 0) - CARNET.row;
+    let sizes, verses, height;
+    for (let step = 0; step <= 40; step++) {
+      sizes = carnetSizes(step);
+      verses = carnetVerses(doc, song, sizes);
+      height = ruleY + 10 + verses.reduce((t, v) => t + v.gap + v.height, 0) - sizes.row;
+      if (height <= CARNET.bottom - CARNET.top) break;
+    }
     // un chant partage la page du précédent s'il tient en entier dans la place restante
     y = y + CARNET.songGap + height <= CARNET.bottom ? y + CARNET.songGap : newPage();
 
@@ -1694,10 +1609,10 @@ function buildCarnet(list, folded) {
 
     verses.forEach(verse => {
       y += verse.gap;
-      // on évite de couper un couplet en deux, sauf s'il est très long
-      if (verse.height < 80 && y + verse.height - CARNET.row > CARNET.bottom) y = newPage();
+      // changements de page : seulement pour un chant interminable, que même le plus petit texte ne fait pas tenir
+      if (verse.height < 80 && y + verse.height - sizes.row > CARNET.bottom) y = newPage();
       verse.rows.forEach(row => {
-        if (y + row.height - CARNET.row > CARNET.bottom) y = newPage();
+        if (y + row.height - sizes.row > CARNET.bottom) y = newPage();
         const put = (lines, x, size, step, style, gray) => {
           doc.setFontSize(size * doc.zoom);
           doc.setTextColor(gray, gray, gray);
@@ -1706,19 +1621,37 @@ function buildCarnet(list, folded) {
             doc.text(part.text, ox + x + part.x, y + i * step);
           }));
         };
-        put(row.ptLines, CARNET.left, CARNET.size, CARNET.row, 'normal', 0);
-        put(row.frLines, CARNET.frLeft, CARNET.frSize, CARNET.frRow, 'italic', 120);
+        put(row.ptLines, CARNET.left, sizes.size, sizes.row, 'normal', 0);
+        put(row.frLines, CARNET.frLeft, sizes.frSize, sizes.frRow, 'italic', 120);
         if (row.isRefrain) {
           doc.setDrawColor(240, 192, 64);
           doc.setLineWidth(0.8);
-          doc.line(ox + CARNET.left - 3.5, y - 4.4, ox + CARNET.left - 3.5, y - 4.4 + row.height);
+          doc.line(ox + CARNET.left - 3.5, y - sizes.row * 0.76, ox + CARNET.left - 3.5, y - sizes.row * 0.76 + row.height);
         }
         y += row.height;
       });
     });
-    y -= CARNET.row;
+    y -= sizes.row;
   });
+  if (version === 'seul') {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7 * doc.zoom);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Nação Capoeira – nacao-musique.github.io', CARNET.left, 204);
+  }
   return doc;
+}
+
+function openPdf(doc, title) {
+  doc.setProperties({ title });
+  window.open(URL.createObjectURL(doc.output('blob')), '_blank');
+}
+
+function downloadPDF(id) {
+  const song = songs.find(s => s.id === id);
+  if (!song) return;
+  trackEvent('pdf', song.title);
+  openPdf(buildPdf([song], 'seul'), song.title);
 }
 
 function downloadCarnet(folded) {
@@ -1726,7 +1659,7 @@ function downloadCarnet(folded) {
   if (!list.length) return;
   if (list.length === 1 && !folded) { downloadPDF(list[0].id); return; }
   trackEvent('carnet', folded ? 'Carnet à plier' : 'PDF normal');
-  pdfOpen(buildCarnet(list, folded), 'Carnet de chants – Nação Capoeira');
+  openPdf(buildPdf(list, folded ? 'carnet' : 'normal'), 'Carnet de chants – Nação Capoeira');
 }
 
 // ---- ACCUEIL ----
