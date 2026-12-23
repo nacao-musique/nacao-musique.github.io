@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- liste des sites dont la page a le droit de charger des scripts et images, et à qui elle peut envoyer des données -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co; media-src https://awsydxtbncckdaatepiq.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Admin – Nação Capoeira</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -278,6 +278,17 @@
   .btn-delete:hover { background: #fde8e8; border-color: #c0392b; }
   .empty { text-align: center; color: #999; padding: 2rem; font-size: 0.9rem; }
 
+  /* PROPOSITIONS */
+  .prop-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 1.25rem; }
+  .prop-head { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.6rem; }
+  .prop-head span { font-size: 0.8rem; color: #666; }
+  .prop-body { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+  .prop-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+  .prop-body a { color: #0a1a3d; font-weight: 600; overflow-wrap: anywhere; }
+  .prop-body audio { width: 100%; max-width: 480px; }
+  .prop-body video { max-width: 100%; max-height: 320px; border-radius: 6px; background: #000; }
+  .prop-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+
   /* PHOTOS */
   .photos-grid { display: flex; flex-direction: column; gap: 1rem; }
   .photo-item {
@@ -431,6 +442,7 @@
   <div class="admin-tabs">
     <button class="admin-tab active" data-tab="accueil" onclick="showTab('accueil')">Accueil</button>
     <button class="admin-tab" data-tab="chants" onclick="showTab('chants')">Chants</button>
+    <button class="admin-tab" data-tab="propositions" id="prop-tab" onclick="showTab('propositions')">Propositions</button>
     <button class="admin-tab" data-tab="videos" onclick="showTab('videos')">Vidéos</button>
     <button class="admin-tab" data-tab="stats" onclick="showTab('stats')">Statistiques</button>
   </div>
@@ -653,12 +665,23 @@
       </div>
     </div>
 
+    <!-- ===== ONGLET PROPOSITIONS ===== -->
+    <div class="tab-panel" id="tab-propositions">
+      <div class="section-title">Chants proposés</div>
+      <p class="form-hint">Envoyés depuis la page Chants du site. Toi seul les vois : rien n'est publié tant que tu n'as pas créé le chant.</p>
+      <div class="songs-list" id="prop-list">
+        <div class="empty">Chargement...</div>
+      </div>
+    </div>
+
     <!-- ===== ONGLET CHANTS ===== -->
     <div class="tab-panel" id="tab-chants">
       <div class="section-title">Ajouter un chant</div>
 
       <div class="form-card">
         <h2>Nouveau chant</h2>
+        <!-- proposition en cours de traitement, gardée sous les yeux pendant qu'on remplit la fiche -->
+        <div class="prop-card" id="f-proposition" style="display:none;border-left:4px solid #f0c040;margin-bottom:1.5rem;"></div>
         <div class="form-row">
           <div class="form-group">
             <label>Titre</label>
@@ -821,6 +844,7 @@
     loadPresentation();
     loadSongs();
     loadVideos();
+    loadPropositions();
   }
 
   function showTab(name) {
@@ -1576,6 +1600,11 @@
     document.getElementById('f-video').value = '';
     document.getElementById('f-translation').value = '';
     loadSongs();
+    if (currentProp) {
+      const id = currentProp;
+      detachProposition();
+      removeProposition(id);
+    }
   }
 
   function editSong(id) {
@@ -1643,6 +1672,103 @@
     document.getElementById('row-' + id).remove();
     if (document.getElementById('e-id').value === String(id)) cancelEdit();
     loadChantDuMois();
+  }
+
+  // ---- PROPOSITIONS DE CHANTS ----
+  let propositions = [];
+  let currentProp = null;  // la proposition dont on est en train de créer le chant
+
+  async function loadPropositions() {
+    const list = document.getElementById('prop-list');
+    const { data, error } = await db.from('propositions').select('*').order('id', { ascending: false });
+    if (error) { list.innerHTML = `<div class="empty">Erreur : ${esc(error.message)}</div>`; return; }
+    propositions = data;
+    // les fichiers sont privés : on demande des liens valables 6 heures
+    const paths = data.filter(p => p.fichier).map(p => p.fichier);
+    if (paths.length) {
+      const signed = await db.storage.from('propositions').createSignedUrls(paths, 6 * 3600);
+      (signed.data || []).forEach(s => {
+        propositions.filter(p => p.fichier === s.path).forEach(p => { p.url = s.signedUrl; });
+      });
+    }
+    renderPropositions();
+  }
+
+  function renderPropositions() {
+    document.getElementById('prop-tab').textContent = 'Propositions' + (propositions.length ? ` (${propositions.length})` : '');
+    document.getElementById('prop-list').innerHTML = propositions.map(p => `
+      <div class="prop-card">
+        ${propositionBody(p)}
+        <div class="prop-actions">
+          <button class="btn-edit" onclick="useProposition(${p.id})">Créer le chant</button>
+          <button class="btn-delete" onclick="deleteProposition(${p.id})">Supprimer</button>
+        </div>
+      </div>`).join('') || '<div class="empty">Aucune proposition en attente.</div>';
+  }
+
+  function propositionBody(p) {
+    const date = new Date(p.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    let media = '';
+    if (p.fichier && p.url) {
+      media = (p.fichier.startsWith('audio-')
+        ? `<audio controls preload="metadata" src="${esc(p.url)}"></audio>`
+        : `<video controls playsinline preload="metadata" src="${esc(p.url)}"></video>`)
+        + `<a href="${esc(p.url)}&download=" target="_blank" rel="noopener">Télécharger le fichier</a>`;
+    } else if (p.fichier) {
+      media = '<span class="form-hint" style="margin:0;">Fichier introuvable.</span>';
+    }
+    // seuls les vrais liens web sont cliquables
+    const link = !p.lien ? '' : /^https?:\/\//i.test(p.lien)
+      ? `<a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer">${esc(p.lien)}</a>`
+      : `<div class="prop-text">${esc(p.lien)}</div>`;
+    return `
+      <div class="prop-head"><strong>${esc(p.prenom)}</strong><span>${date}</span></div>
+      <div class="prop-body">
+        ${p.texte ? `<div class="prop-text">${esc(p.texte)}</div>` : ''}
+        ${media}
+        ${link}
+      </div>`;
+  }
+
+  function useProposition(id) {
+    const p = propositions.find(x => x.id === id);
+    if (!p) return;
+    currentProp = id;
+    const box = document.getElementById('f-proposition');
+    box.innerHTML = `${propositionBody(p)}
+      <div class="prop-actions" style="align-items:center;">
+        <button class="btn-edit" onclick="detachProposition()">Plus tard</button>
+        <span class="form-hint" style="margin:0;">Quand tu ajoutes le chant, cette proposition est supprimée.</span>
+      </div>`;
+    box.style.display = 'block';
+    const video = document.getElementById('f-video');
+    if (!video.value && getYoutubeId(p.lien)) video.value = p.lien;
+    document.getElementById('form-success').style.display = 'none';
+    showTab('chants');
+    window.scrollTo({ top: 0 });
+  }
+
+  // Referme le rappel dans le formulaire ; la proposition reste dans la liste
+  function detachProposition() {
+    currentProp = null;
+    const box = document.getElementById('f-proposition');
+    box.innerHTML = '';
+    box.style.display = 'none';
+  }
+
+  async function removeProposition(id) {
+    const p = propositions.find(x => x.id === id);
+    const { data, error } = await db.from('propositions').delete().eq('id', id).select('id');
+    if (writeFailed(error, data)) return;
+    if (p && p.fichier) await db.storage.from('propositions').remove([p.fichier]);
+    propositions = propositions.filter(x => x.id !== id);
+    renderPropositions();
+  }
+
+  function deleteProposition(id) {
+    if (!confirm('Supprimer cette proposition ?')) return;
+    if (currentProp === id) detachProposition();
+    removeProposition(id);
   }
 
   // Reste connecté entre deux visites

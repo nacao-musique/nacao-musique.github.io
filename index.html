@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- liste des sites dont la page a le droit de charger des scripts, images, vidéos, et à qui elle peut envoyer des données -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co https://img.youtube.com https://nacao-musique.goatcounter.com; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co https://nacao-musique.goatcounter.com; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://awsydxtbncckdaatepiq.supabase.co https://img.youtube.com https://nacao-musique.goatcounter.com; connect-src https://awsydxtbncckdaatepiq.supabase.co wss://awsydxtbncckdaatepiq.supabase.co https://nacao-musique.goatcounter.com; media-src blob:; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Nação Capoeira – Música</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
@@ -559,6 +559,43 @@
   .carnet-bar .link-btn { color: rgba(255,255,255,0.8); font-size: 0.85rem; }
   .carnet-bar .btn-primary { padding: 0.65rem 1.25rem; font-size: 0.85rem; }
 
+  /* proposer un chant */
+  .chants-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 1.5rem; }
+  .chants-head .btn-primary { margin-bottom: 1.5rem; }
+  #propose-modal .modal-box { max-width: 560px; max-height: 92vh; display: flex; flex-direction: column; }
+  #propose-modal .modal-body { overflow-y: auto; }
+  .propose-field { margin-bottom: 1.25rem; }
+  .propose-field > label, .propose-label { display: block; font-weight: 600; color: var(--blue); margin-bottom: 0.25rem; }
+  .propose-hint { font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 0.5rem; }
+  /* 16px minimum : en dessous, l'iPhone zoome tout seul sur le champ */
+  .propose-field input[type="text"], .propose-field textarea {
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border: 1.5px solid #ddd;
+    border-radius: 8px;
+    font-family: 'Barlow', sans-serif;
+    font-size: 1rem;
+    color: var(--text);
+    outline: none;
+  }
+  .propose-field textarea { min-height: 110px; resize: vertical; }
+  .propose-field input[type="text"]:focus, .propose-field textarea:focus { border-color: var(--blue); }
+  .propose-media { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem; }
+  .propose-media .action-btn { font-family: 'Barlow', sans-serif; font-size: 0.9rem; padding: 0.6rem 0.9rem; }
+  .propose-media .recording { background: #c0392b; color: var(--white); }
+  .propose-media input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .propose-media label:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .propose-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.6rem; font-size: 0.88rem; overflow-wrap: anywhere; }
+  .propose-file audio { width: 100%; }
+  .propose-known { background: #fff8e1; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.88rem; margin-top: 0.5rem; }
+  .propose-known .link-btn { margin-right: 0.75rem; }
+  .propose-error { color: #c0392b; font-weight: 600; font-size: 0.9rem; margin-top: 0.75rem; }
+  #propose-send { width: 100%; }
+  #propose-send:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .propose-thanks { text-align: center; padding: 1rem 0; }
+  .propose-thanks h4 { font-size: 1.2rem; color: var(--blue); margin-bottom: 0.5rem; }
+  .propose-thanks p { color: var(--text-muted); margin-bottom: 1.25rem; }
+
   /* PAROLES MODAL */
   .refrain-block {
     border-left: 3px solid var(--yellow);
@@ -906,8 +943,13 @@
 <!-- PAGE: CHANTS -->
 <div class="page" id="page-bibliotheque">
   <div class="section">
-    <h2 class="section-title">Chants</h2>
-    <p class="section-subtitle">Paroles, traductions et vidéos – filtre par genre</p>
+    <div class="chants-head">
+      <div>
+        <h2 class="section-title">Chants</h2>
+        <p class="section-subtitle">Paroles, traductions et vidéos – filtre par genre</p>
+      </div>
+      <button class="btn-primary" onclick="openPropose()">Proposer un chant</button>
+    </div>
 
     <div class="library-controls">
       <input type="text" class="search-bar" id="search-input" placeholder="Rechercher un chant..." oninput="filterMusic()">
@@ -932,7 +974,7 @@
     </div>
 
     <div class="music-grid" id="music-grid"></div>
-    <div class="no-results" id="no-results" style="display:none;">Aucun chant trouvé pour ce filtre.</div>
+    <div class="no-results" id="no-results" style="display:none;">Aucun chant trouvé pour ce filtre.<br><button class="link-btn" style="margin-top:0.75rem;" onclick="openPropose()">Il manque un chant ? Propose-le</button></div>
 
     <div class="carnet-bar" id="carnet-bar" style="display:none;">
       <span id="carnet-count"></span>
@@ -961,6 +1003,51 @@
       </div>
       <div style="padding:1rem 1.5rem;">
         <p class="video-desc" id="video-modal-desc"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PROPOSER UN CHANT (avant celle des paroles, qui peut s'ouvrir par-dessus) -->
+<div class="modal-overlay" id="propose-modal" onclick="closeModal('propose-modal')">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Proposer un chant</h3>
+      <button class="modal-close" onclick="closeModal('propose-modal')" aria-label="Fermer">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="propose-form">
+        <div class="propose-field">
+          <label for="propose-text">Qu'est-ce que tu sais de ce chant ?</label>
+          <p class="propose-hint">Tout peut aider : le titre, un bout de refrain même mal écrit, qui le chantait, à quelle roda…</p>
+          <textarea id="propose-text" maxlength="3000" oninput="showKnownSongs()"></textarea>
+          <div class="propose-known" id="propose-known" style="display:none;"></div>
+        </div>
+
+        <div class="propose-field">
+          <span class="propose-label">Tu as quelque chose à faire écouter ?</span>
+          <p class="propose-hint">Tu as juste l'air en tête ? Enregistre-toi en le fredonnant, pas besoin de bien chanter.</p>
+          <div class="propose-media" id="propose-media">
+            <button type="button" class="action-btn" id="propose-rec" onclick="toggleRecording()">🎤 M'enregistrer</button>
+            <label class="action-btn">📎 Envoyer une vidéo ou un son<input type="file" id="propose-input" accept="audio/*,video/*" onchange="pickProposeFile(this)"></label>
+          </div>
+          <div class="propose-file" id="propose-file" style="display:none;"></div>
+          <input type="text" id="propose-link" maxlength="500" placeholder="Ou colle un lien (YouTube, Instagram…)" aria-label="Lien vers le chant">
+          <p class="propose-hint" style="margin:0.5rem 0 0;">Vidéo trop lourde ? Envoie-la par message à Ursinho.</p>
+        </div>
+
+        <div class="propose-field">
+          <label for="propose-name">Ton prénom</label>
+          <input type="text" id="propose-name" maxlength="60" autocomplete="given-name">
+        </div>
+
+        <button class="btn-primary" id="propose-send" onclick="sendProposition()">Envoyer</button>
+        <div class="propose-error" id="propose-error" role="alert"></div>
+      </div>
+      <div class="propose-thanks" id="propose-thanks" style="display:none;">
+        <h4 id="propose-thanks-title"></h4>
+        <p>Ta proposition est bien partie. Si on a besoin d'en savoir plus, on t'en parlera à l'entraînement.</p>
+        <button class="btn-primary" onclick="resetPropose()">En proposer un autre</button>
       </div>
     </div>
   </div>
@@ -1284,14 +1371,206 @@ function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   // vider le player pour couper le son de la vidéo
   if (id === 'lyrics-modal') document.getElementById('lyrics-modal-video').innerHTML = '';
+  // fermer coupe le micro ; ce qui a été rempli ou enregistré est gardé
+  if (id === 'propose-modal') stopRecording();
 }
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    // les paroles peuvent être ouvertes par-dessus le formulaire : on ferme alors seulement les paroles
+    if (!document.getElementById('lyrics-modal').classList.contains('open')) closeModal('propose-modal');
     closeModal('lyrics-modal');
     closeVideoModal();
   }
 });
+
+// ---- PROPOSER UN CHANT ----
+// La proposition part dans la table « propositions » (le fichier dans le stockage du même nom).
+// Seuls les admins peuvent les lire : voir supabase/propositions.sql
+const PROPOSE_MAX = 50 * 1024 * 1024;  // limite de Supabase gratuit
+const RECORD_MAX = 120;                // secondes
+let proposeFile = null;                // { blob, path, url } : le vocal ou le fichier joint
+let recorder = null;
+let recordTimer = null;
+
+function openPropose() {
+  if (document.getElementById('propose-thanks').style.display !== 'none') resetPropose();
+  const text = document.getElementById('propose-text');
+  const search = document.getElementById('search-input').value.trim();
+  // une recherche sans résultat donne déjà un premier indice
+  if (!text.value && search && document.getElementById('no-results').style.display === 'block') text.value = search;
+  if (!navigator.mediaDevices || !window.MediaRecorder) document.getElementById('propose-rec').style.display = 'none';
+  showKnownSongs();
+  document.getElementById('propose-modal').classList.add('open');
+}
+
+function resetPropose() {
+  ['propose-text', 'propose-link'].forEach(id => { document.getElementById(id).value = ''; });
+  removeProposeFile();
+  showKnownSongs();
+  document.getElementById('propose-error').textContent = '';
+  document.getElementById('propose-form').style.display = '';
+  document.getElementById('propose-thanks').style.display = 'none';
+}
+
+// minuscules, sans accents ni ponctuation, pour comparer des textes écrits à peu près
+function plainText(str) {
+  return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Chants du site qui ressemblent au texte : même titre, ou trois mots de suite dans les paroles
+function findKnownSongs(text) {
+  const plain = plainText(text);
+  if (plain.length < 4) return [];
+  const words = plain.split(' ');
+  const triples = words.slice(2).map((w, i) => ` ${words[i]} ${words[i + 1]} ${w} `).filter(t => t.length >= 11);
+  return songs.filter(s => {
+    const title = plainText(s.title);
+    const lyrics = ` ${plainText((s.lyrics || '').replace(/\[\/?refrain\]/gi, ' '))} `;
+    return (title.length >= 4 && ` ${plain} `.includes(` ${title} `))
+      || ` ${title}`.includes(` ${plain}`)
+      || triples.some(t => lyrics.includes(t));
+  }).slice(0, 3);
+}
+
+function showKnownSongs() {
+  const box = document.getElementById('propose-known');
+  const found = findKnownSongs(document.getElementById('propose-text').value);
+  box.style.display = found.length ? '' : 'none';
+  box.innerHTML = 'Déjà sur le site ? ' + found.map(s =>
+    `<button type="button" class="link-btn" onclick="openLyrics(${s.id})">${esc(s.title)}</button>`).join('');
+}
+
+function proposeError(text) {
+  document.getElementById('propose-error').textContent = text;
+}
+
+// Garde le vocal ou le fichier choisi, et l'affiche à la place des boutons
+function setProposeFile(blob, type, name) {
+  removeProposeFile();
+  const kind = type.split('/')[0];
+  const ext = (name.toLowerCase().match(/\.([a-z0-9]{2,5})$/) || [])[1] || 'bin';
+  const clean = new Blob([blob], { type });
+  proposeFile = {
+    blob: clean,
+    path: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`,
+    url: URL.createObjectURL(clean),
+    sent: false,
+  };
+  const box = document.getElementById('propose-file');
+  box.innerHTML = (kind === 'audio' ? `<audio controls src="${proposeFile.url}"></audio>` : '')
+    + `<span>${kind === 'audio' ? '🎵' : '🎬'} ${esc(name)}</span><button type="button" class="link-btn" onclick="removeProposeFile()">Retirer</button>`;
+  box.style.display = '';
+  document.getElementById('propose-media').style.display = 'none';
+}
+
+function removeProposeFile() {
+  if (proposeFile) URL.revokeObjectURL(proposeFile.url);
+  proposeFile = null;
+  document.getElementById('propose-file').innerHTML = '';
+  document.getElementById('propose-file').style.display = 'none';
+  document.getElementById('propose-media').style.display = '';
+}
+
+function pickProposeFile(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  proposeError('');
+  // certains ordinateurs ne reconnaissent pas les vocaux WhatsApp (.opus)
+  const type = file.type.split(';')[0] || (/\.(opus|ogg)$/i.test(file.name) ? 'audio/ogg' : '');
+  if (!/^(audio|video)\//.test(type)) {
+    proposeError("Ce fichier n'est ni une vidéo ni un son.");
+  } else if (file.size > PROPOSE_MAX) {
+    proposeError(`Fichier trop lourd (${Math.ceil(file.size / 1048576)} Mo, maximum 50 Mo). Envoie-le par message à Ursinho.`);
+  } else {
+    setProposeFile(file, type, file.name);
+  }
+}
+
+async function toggleRecording() {
+  if (recorder) { stopRecording(); return; }
+  proposeError('');
+  const btn = document.getElementById('propose-rec');
+  btn.disabled = true;  // le temps que la personne autorise le micro
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    proposeError('Le micro est bloqué ou introuvable. Autorise-le dans ton navigateur, ou envoie un vocal à Ursinho.');
+    return;
+  } finally {
+    btn.disabled = false;
+  }
+  const stopMic = () => stream.getTracks().forEach(t => t.stop());
+  if (!document.getElementById('propose-modal').classList.contains('open')) { stopMic(); return; }
+
+  // mp4 en premier : c'est le seul format lu partout, iPhone compris
+  const mimeType = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
+  const chunks = [];
+  const rec = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    stopMic();
+    clearInterval(recordTimer);
+    recorder = null;
+    btn.classList.remove('recording');
+    btn.textContent = "🎤 M'enregistrer";
+    document.getElementById('propose-send').disabled = false;
+    const type = (rec.mimeType || 'audio/webm').split(';')[0];
+    const ext = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[type] || 'webm';
+    if (chunks.length) setProposeFile(new Blob(chunks), type, 'Mon enregistrement.' + ext);
+  };
+  recorder = rec;
+  rec.start();
+  document.getElementById('propose-send').disabled = true;
+  btn.classList.add('recording');
+  const start = Date.now();
+  const tick = () => {
+    const s = Math.floor((Date.now() - start) / 1000);
+    btn.textContent = `■ Arrêter (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`;
+    if (s >= RECORD_MAX) stopRecording();
+  };
+  tick();
+  recordTimer = setInterval(tick, 500);
+}
+
+function stopRecording() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+
+async function sendProposition() {
+  const prenom = document.getElementById('propose-name').value.trim();
+  const texte = document.getElementById('propose-text').value.trim();
+  const lien = document.getElementById('propose-link').value.trim();
+  const btn = document.getElementById('propose-send');
+  proposeError('');
+  if (!texte && !lien && !proposeFile) { proposeError('Donne au moins un indice : quelques mots, un vocal, une vidéo ou un lien.'); return; }
+  if (!prenom) { proposeError("Il manque ton prénom, pour qu'on puisse t'en reparler."); return; }
+
+  btn.disabled = true;
+  btn.textContent = proposeFile ? 'Envoi… garde cette page ouverte' : 'Envoi…';
+  try {
+    if (proposeFile && !proposeFile.sent) {
+      const { error } = await db.storage.from('propositions').upload(proposeFile.path, proposeFile.blob, { contentType: proposeFile.blob.type });
+      if (error) throw error;
+      proposeFile.sent = true;  // si la suite échoue, on ne renverra pas le fichier
+    }
+    const { error } = await db.from('propositions').insert([{
+      prenom, texte: texte || null, lien: lien || null, fichier: proposeFile ? proposeFile.path : null
+    }]);
+    if (error) throw error;
+    resetPropose();
+    document.getElementById('propose-form').style.display = 'none';
+    document.getElementById('propose-thanks-title').textContent = `Merci ${prenom} !`;
+    document.getElementById('propose-thanks').style.display = '';
+  } catch (e) {
+    console.error('Proposition non envoyée :', e);
+    proposeError("L'envoi n'a pas marché. Réessaie, ou envoie un message à Ursinho.");
+  }
+  btn.disabled = false;
+  btn.textContent = 'Envoyer';
+}
 
 // ---- VIDEOS ----
 let videos = [];
